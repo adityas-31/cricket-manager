@@ -109,6 +109,49 @@ func _init() -> void:
 
 
 ## Rolls into the next season, checks what changed, plays it out, and round-trips the save.
+## The auction between seasons: retention, a manager's bid, saving mid-auction, the AI
+## finishing it, and the season opening afterwards.
+func _test_auction(s: Season) -> void:
+	_check(s.phase == "auction" and s.auction.stage == "retention", "the auction opens between seasons")
+	_check(not s.advance(), "the calendar waits for the auction")
+	var club := s.club
+	var weakest: CricketPlayer = club.squad.reduce(func(a, b): return a if Transfers.ability(a) < Transfers.ability(b) else b)
+	if club.squad.size() > CricketTeam.XI_SIZE:
+		var released := Auction.release(s, weakest)
+		_check(released == "" and weakest in s.free_agents, "release into the pool: %s" % released)
+	else:
+		_check(Auction.release(s, weakest) != "", "can't release below an XI")
+	for p in s.auction.expired.duplicate():
+		Auction.retain(s, p)
+	var purses := {}
+	for t: CricketTeam in s.teams:
+		purses[t] = Auction.purse(s, t)
+	Auction.start(s)
+	_check(s.auction.stage == "live" and not s.auction.lots.is_empty(), "lots drawn up (%d)" % s.auction.lots.size())
+	var first: CricketPlayer = Auction.lot(s).player
+	var why := Auction.club_bid(s, Auction.purse(s, club))
+	_check(why == "" or why.begins_with("Not enough") or why.begins_with("No overseas") or why.begins_with("The squad"), "manager can bid: %s" % why)
+	s.save()
+	var reloaded := Season.load_from(SAVE)
+	_check(reloaded.phase == "auction" and reloaded.auction.stage in ["live", "done"], "a save mid-auction loads back into it")
+	Auction.sim_rest(s)
+	_check(s.auction.stage == "done", "the AI clubs finish the auction")
+	var results: Array = s.auction.results
+	var sold: Array = results.filter(func(r): return r.team != null)
+	_check(sold.size() > results.size() / 3, "most lots sell (%d of %d)" % [sold.size(), results.size()])
+	_check(sold.all(func(r): return r.price >= r.base), "nobody buys below the base price")
+	var overspent := s.teams.filter(func(t): return t != club and purses[t] >= 0 and Auction.purse(s, t) < 0)
+	_check(overspent.is_empty(), "AI clubs stay within their purses")
+	var won: Array = results.filter(func(r): return r.player == first)
+	var top: Array = sold.duplicate()
+	top.sort_custom(func(a, b): return a.price > b.price)
+	print("Auction: %d of %d sold; first lot %s went to %s for %s; top: %s" % [sold.size(), results.size(), first.name,
+		won[0].team.short_name if won[0].team else "nobody", Transfers.money(won[0].price),
+		", ".join(top.slice(0, 4).map(func(r): return "%s %s %s" % [r.player.name, r.team.short_name, Transfers.money(r.price)]))])
+	Auction.finish(s)
+	_check(s.phase == "" and s.teams.all(func(t): return t.squad.size() >= Auction.MIN_SQUAD - 2), "season opens with full squads")
+
+
 func _test_next_season(s: Season) -> void:
 	var ages := {}
 	for p in s.all_players():
@@ -122,6 +165,7 @@ func _test_next_season(s: Season) -> void:
 	_check(survivors.all(func(p): return p.age == ages[p] + 1), "everyone aged a year")
 	var youth := s.all_players().filter(func(p): return not ages.has(p))
 	_check(youth.size() >= 1 and youth.all(func(p): return p.age <= 19), "youth intake arrived")
+	_test_auction(s)
 	_check(s.teams.all(func(t): return t.squad.size() >= 12 and t.squad.size() <= Transfers.SQUAD_MAX), "squads within limits")
 	_check(s.overseas_squad <= 0 or s.teams.all(func(t): return s.overseas_count(t.squad) <= s.overseas_squad), "overseas squad limits kept")
 	_check(s.all_players().filter(func(p): return not ages.has(p)).all(func(p): return not s.is_overseas(p)), "academy players are local")

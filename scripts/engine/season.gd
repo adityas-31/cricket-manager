@@ -67,6 +67,9 @@ var ledger: Array = []  # the club's money in and out: {day, text, amount}
 var offers: Array = []  # AI bids for the club's players: {player, from, fee, day, status}
 var listed := {}  # the club's transfer-listed players -> true
 var champion: CricketTeam = null
+## "auction" between seasons until the auction is over (see Auction); "" otherwise.
+var phase := ""
+var auction := {}  # Auction's state while phase is "auction"
 var training_template := "Balanced"  # the club's default week, a Training.TEMPLATES name
 var training_plan := {}  # day -> [morning, afternoon] sessions set by hand (see Training)
 var training_focus := {}  # CricketPlayer -> their own focus (Training.INDIVIDUAL), if not the team's
@@ -207,7 +210,7 @@ func injury_days(p: CricketPlayer) -> int:
 ## Plays the rest of today's fixtures, then moves to the next day that has fixtures.
 ## Returns false if the club still has to play today, or the season is over.
 func advance() -> bool:
-	if user_match_pending():
+	if user_match_pending() or phase == "auction":
 		return false
 	for f in fixtures_on(day):
 		if f.result.is_empty():
@@ -607,17 +610,30 @@ func start_next_season() -> bool:
 		summary.champion, club.name, ordinal(summary.club_finish), summary.player_of_season,
 		summary.top_runs, summary.top_wickets, summary.young_player])
 	_board_review(standings)
-	_expire_contracts()
+	var expired := _expire_contracts()
 	_retire_and_develop()
 	_youth_intake()
-	_sign_free_agents()
 	_reset_for(year + 1)
+	Auction.open(self, expired)
+	save()
+	return true
+
+
+## After the auction: short squads are filled from free agency, XIs picked, and the season
+## opens.
+func finish_preseason() -> void:
+	_sign_free_agents()
+	for t: CricketTeam in teams:
+		if t == club and not t.assistant_selects:
+			t.players = t.players.filter(func(p): return p in t.squad)
+			Selection.ensure_valid(t, self)
+		else:
+			Selection.auto_select(t, self)
 	var first := next_user_fixture()
 	if not first.is_empty():
 		add_news("Season %d begins" % year, "The %s opens on %s against %s. The transfer window is open until %s." % [
 			COMPETITION, date_text(first.day), opponent(first).name, date_text(Transfers.deadline_day(self))])
 	save()
-	return true
 
 
 ## Every club in finishing order: champion, runner-up, beaten semi-finalists (by league
@@ -719,7 +735,9 @@ func _xi_strength(t: CricketTeam) -> float:
 
 ## Contracts ending this season: AI clubs keep the players they rate (and who aren't too
 ## old); everyone else, and the club's unrenewed players, become free agents.
-func _expire_contracts() -> void:
+## Ends the contracts that run out this year: AI clubs re-sign their best, the rest go to
+## free agency. Returns the club's players who left (they can be retained before the auction).
+func _expire_contracts() -> Array:
 	var left := []
 	for t: CricketTeam in teams:
 		var ranked := t.squad.duplicate()
@@ -733,9 +751,10 @@ func _expire_contracts() -> void:
 			_remove_player(p)
 			free_agents.append(p)
 			if t == club:
-				left.append(p.name)
+				left.append(p)
 	if not left.is_empty():
-		add_news("Contracts expired", "%s left the club on free transfers." % ", ".join(left))
+		add_news("Contracts expired", "%s are out of contract and go into the auction pool unless you retain them first." % ", ".join(left.map(func(p): return p.name)))
+	return left
 
 
 func _retire_and_develop() -> void:
@@ -894,6 +913,14 @@ func save() -> void:
 	for d: int in training_plan:
 		data.training_plan[str(d)] = training_plan[d]
 	data.match_prep = match_prep
+	data.phase = phase
+	if phase == "auction":
+		var a: Dictionary = auction
+		var results := []
+		for r in a.results:
+			results.append({"player": r.player.id, "team": teams.find(r.team) if r.team else -1, "price": r.price, "base": r.base})
+		data.auction = {"stage": a.stage, "index": a.index, "released": a.get("released", 0),
+			"lots": a.lots.map(func(p): return p.id), "expired": a.expired.map(func(p): return p.id), "results": results}
 	data.training_focus = {}
 	for p: CricketPlayer in training_focus:
 		data.training_focus[str(p.id)] = training_focus[p]
@@ -969,6 +996,15 @@ static func load_from(path: String) -> Season:
 		if sessions.size() == 2 and sessions.all(func(x): return Training.SESSIONS.has(x)):
 			s.training_plan[int(key)] = sessions
 	s.match_prep = int(data.get("match_prep", 0))
+	s.phase = str(data.get("phase", ""))
+	if s.phase == "auction":
+		var ad: Dictionary = data.auction
+		var results := []
+		for r in ad.results:
+			results.append({"player": by_id[int(r.player)], "team": s.teams[int(r.team)] if int(r.team) >= 0 else null,
+				"price": int(r.price), "base": int(r.base)})
+		s.auction = {"stage": ad.stage, "index": int(ad.index), "released": int(ad.get("released", 0)), "lot": {},
+			"lots": players_for.call(ad.lots), "expired": players_for.call(ad.expired), "results": results}
 	var focus: Dictionary = data.get("training_focus", {})
 	for key in focus:
 		if by_id.has(int(key)) and focus[key] in Training.INDIVIDUAL:
@@ -1009,6 +1045,8 @@ static func load_from(path: String) -> Season:
 	s.history = data.history
 	s.credits = data.get("credits", [])
 	s._set_league(data.get("league", {}))
+	if s.phase == "auction":
+		Auction.resume(s)  # a live lot starts again
 	return s
 
 

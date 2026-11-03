@@ -8,7 +8,7 @@ extends Control
 ## Continue works like FM's: on a day the club plays it goes to Tactics to pick the XI, then
 ## (as "Start Match") to Match Day; otherwise it plays the day's other fixtures and moves the
 ## calendar to the next match day. After the club's match, "Done" moves the calendar on and
-## goes back to Home.
+## goes back to Home. Between seasons it goes to the Auction until that's over.
 ##
 ## Command-line extras (after `--`): --squad, --tactics, --training, --fixtures, --competition or --match
 ## opens that screen; --demo opens Match Day and auto-plays quickly; --save=<path> uses
@@ -25,6 +25,7 @@ const NAV := [
 	{"id": "competition", "label": "Competition", "script": "res://scripts/ui/competition_screen.gd"},
 	{"id": "scouting", "label": "Scouting"},
 	{"id": "transfers", "label": "Transfers", "script": "res://scripts/ui/transfers_screen.gd"},
+	{"id": "auction", "label": "Auction", "script": "res://scripts/ui/auction_screen.gd"},
 	{"id": "finances", "label": "Finances", "script": "res://scripts/ui/finances_screen.gd"},
 ]
 
@@ -95,6 +96,8 @@ func refresh_header() -> void:
 
 
 func default_continue_label() -> String:
+	if season.phase == "auction":
+		return "Auction"
 	if season.user_match_pending():
 		return "Start Match" if _on_tactics() else "Match Day"
 	return "Next Season" if season.is_over() else "Continue"
@@ -111,13 +114,16 @@ func _on_continue() -> void:
 ## fixtures (playing everyone else's matches on the way), or into the next season once the
 ## final has been played.
 func advance() -> void:
+	if season.phase == "auction":
+		show_screen("auction")
+		return
 	if season.user_match_pending():
 		show_screen("match" if _on_tactics() else "tactics")
 		return
 	if season.is_over():
 		season.start_next_season()
 		GameLog.event("new_season", {"year": season.year, "club": club.name})
-		show_screen("home")
+		show_screen("auction" if season.phase == "auction" else "home")
 		return
 	var from := season.date_text()
 	season.advance()

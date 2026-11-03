@@ -312,13 +312,30 @@ their academies.
   rest); awards (player of the season, most runs, most wickets, young player) in the news and
   Competition > History; a board review comparing your finish with where the squad's strength
   said you'd finish (doing better raises the wage budget up to 15%); expiring contracts (AI
-  clubs keep their top 13 under 34, the rest and your unrenewed players become free agents);
+  clubs keep their top 16 under 34; the rest, and your unrenewed players, go into the auction pool);
   retirements (30% at 35, 60% at 36, 90% from 37); everyone a year older with attributes
   growing fast when young (+1.2 a year at 20) and fading from about 30, nudged by how well
-  they played (`development.gd`); one academy youngster (17-18) per club; AI clubs sign free
-  agents up to 15 players. Then a new fixture list, form halfway back to average, everyone
-  fit, and the transfer window open. Free agents can be signed any time the window is open,
-  for no fee.
+  they played (`development.gd`); one academy youngster (17-18) per club; a new fixture list,
+  form halfway back to average, everyone fit. Then the auction (below); once it's over, short
+  squads are topped up from free agency and the season starts with the transfer window open.
+  Free agents (including unsold players) can be signed any time the window is open, for no fee.
+- **The auction** (`auction.gd`, Auction screen), IPL style, between every two seasons:
+  - *Retention*: AI clubs release down to 15 players, plus anyone paid over 1.6x their fair
+    salary. You can release players into the pool, or re-sign your own out-of-contract players
+    at their asking salary before anyone else can bid.
+  - *Bidding*: the best of the pool (enough to fill every squad, plus 10) go one lot at a
+    time: 8 marquee players first, then batters, keepers, all-rounders, fast bowlers and
+    spinners. Each lot opens at a base price (the highest slab under half the player's fair
+    salary) and rises in steps (£5k under £100k, £10k under £300k, then £20k). The winning bid
+    is the player's yearly salary, paid from the club's purse (wage budget less wage bill).
+    Contracts run 3 years for players 27 and under, 2 to 31, then 1.
+  - *AI clubs* bid up to what a player is worth to them: fair salary, more for stars (+20%
+    per ability point over 14), more when the squad is short or lacks that role (keepers,
+    bowlers, batters), less once it has 18, plus some opinion of their own. They always keep
+    enough back to reach 16 players and stop at 21.
+  - *You* bid one step at a time, or set a maximum and let it bid for you, and Pass (or
+    Continue) to drop out of a lot. Sim Rest passes on everything left. Nobody bids: unsold,
+    still a free agent. The auction saves as it goes; quitting mid-lot restarts that lot.
 - **Saving**: autosaves to `user://career.json` (on Windows,
   `%APPDATA%\Godot\app_userdata\Cricket Manager\`) after every match and every Continue.
   Saves are self-contained: every player (with their current age and attributes), every
@@ -344,6 +361,7 @@ scripts/engine/              Simulation, no UI code
   cricket_team.gd            Squad, playing XI (array order = batting order) and tactics
   selection.gd               Assistant XI picks, injury cover, selection warnings
   transfers.gd               Values, wages, bids, AI offers, renewals, starting finances
+  auction.gd                 The auction between seasons: pool, lots, purses, AI bidding
   development.gd             Ageing, attribute growth and decline, retirement, youth players
   match_format.gd            T20 / ODI rules, phases, batting tempo
   delivery_model.gd          What happens on each ball  <- main tuning point
@@ -374,6 +392,7 @@ scripts/ui/                  FM24-style interface
   fixtures_screen.gd         Club and competition fixtures and results
   competition_screen.gd      League table, play-offs, leading players
   transfers_screen.gd        Player search and bids, bids for us, contracts and transfer list
+  auction_screen.gd          Retentions, the live auction room, and the results
   finances_screen.gd         Balance, wage budget, transactions, league finances
 tests/
   sim_stats.gd               Calibration: averages over 400 simulated matches

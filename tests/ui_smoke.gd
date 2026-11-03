@@ -201,7 +201,9 @@ func _process(_delta: float) -> bool:
 	assert(_app.default_continue_label() == "Next Season", "Continue offers the next season")
 	var old_year := season.year
 	_app._on_continue()
-	assert(season.year == old_year + 1 and _app._current == _app._screens["home"], "Continue started the next season")
+	assert(season.year == old_year + 1 and _app._current == _app._screens["auction"], "Continue opened the auction")
+	_play_auction(club)
+	assert(_app._current == _app._screens["home"] and season.phase == "", "the season starts after the auction")
 	_app.show_screen("competition")
 	_app._screens["competition"]._view = "History"
 	_app._screens["competition"].on_shown()
@@ -254,6 +256,30 @@ func _clear_logs() -> void:
 	for f in DirAccess.get_files_at(LOG_DIR):
 		DirAccess.remove_absolute(real.path_join(f))
 	DirAccess.remove_absolute(real)
+
+
+## Runs the auction from the screen: release a player, start, bid on the first lot, pass the
+## second, sim the rest, then Start Season.
+func _play_auction(club: CricketTeam) -> void:
+	var season: Season = _app.season
+	var screen: Node = _app._screens["auction"]
+	assert(screen.continue_label() == "Start Auction", "retention first")
+	var weakest: CricketPlayer = club.squad.reduce(func(a, b): return a if Transfers.ability(a) < Transfers.ability(b) else b)
+	var release: Array = screen._body.find_children("*", "Button", true, false).filter(func(b): return b.text == "Release")
+	assert(not release.is_empty(), "release buttons shown")
+	if club.squad.size() > CricketTeam.XI_SIZE:
+		Auction.release(season, weakest)
+	screen.on_continue()
+	assert(season.auction.stage == "live", "auction started from the screen")
+	var bid: Array = screen._body.find_children("*", "Button", true, false).filter(func(b): return b.text.begins_with("Bid ") and not b.disabled)
+	if not bid.is_empty():
+		bid[0].pressed.emit()
+	screen._act_pass()
+	screen._sim_rest()
+	assert(season.auction.stage == "done" and screen.continue_label() == "Start Season", "auction done")
+	screen.on_continue()
+	print("auction ok: %d lots, bought %s" % [season.auction.results.size(),
+		", ".join(season.auction.results.filter(func(r): return r.team == club).map(func(r): return r.player.name))])
 
 
 ## Mid-match the XI is locked on Tactics (order still changes) and Continue goes back.
