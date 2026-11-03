@@ -19,7 +19,7 @@ func title() -> String:
 
 
 func subtitle() -> String:
-	return "%s  ·  %s" % [app.club.name, Season.COMPETITION]
+	return "%s  ·  %s" % [app.club.name, app.season.competition]
 
 
 func _ready() -> void:

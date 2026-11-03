@@ -7,6 +7,10 @@ extends ScrollContainer
 ## short), and drag an XI player onto the reserves to drop them. Pick/Drop buttons do the same.
 ## Changes apply at once, even mid-match: reordering changes who comes in next.
 ##
+## The Opposition Report shows the next opponent: form, the venue's record, their likely XI
+## (ratings as far as your scouts know them), danger batters and where they score, and key
+## bowlers and when they bowl.
+##
 ## On a match day the club comes here first (Continue then reads "Start Match"). During a
 ## match the XI is locked (the match holds a state for each player) but the batting order,
 ## roles and bowling plan still apply at once; Continue reads "Back to Match".
@@ -20,6 +24,8 @@ var _reserves: VBoxContainer
 var _check: VBoxContainer
 var _plan: VBoxContainer
 var _defaults: VBoxContainer
+var _opposition: VBoxContainer
+var _scout_message := ""
 
 
 func title() -> String:
@@ -47,6 +53,7 @@ func on_continue() -> void:
 
 func on_shown() -> void:
 	_build_next_match()
+	_build_opposition()
 	_build_xi()
 	_build_reserves()
 	_build_check()
@@ -88,6 +95,9 @@ func _ready() -> void:
 	right.custom_minimum_size.x = 680
 	right.add_theme_constant_override("separation", 12)
 	h.add_child(right)
+	var opposition_card := UIKit.card("Opposition Report")
+	right.add_child(opposition_card)
+	_opposition = UIKit.content(opposition_card)
 	var reserves_card := UIKit.card("Reserves")
 	reserves_card.set_drag_forwarding(Callable(), _can_drop_on_reserves, _drop_on_reserves)
 	right.add_child(reserves_card)
@@ -114,6 +124,121 @@ func _build_next_match() -> void:
 	_next_match.text = "%s:  %s v %s  ·  %s  ·  at %s, %s pitch" % [when, f.home.name, f.away.name, s.stage_text(f),
 		f.home.name, str(f.home.home_pitch).capitalize()]
 	_next_match.add_theme_color_override("font_color", UIKit.WARNING if f.day == s.day else UIKit.TEXT_DIM)
+
+
+# --- opposition report -----------------------------------------------------------------
+
+func _build_opposition() -> void:
+	var s: Season = app.season
+	UIKit.clear(_opposition)
+	var f: Dictionary = s.user_fixture_today() if (s.user_match_pending() or app.match_in_progress()) else s.next_user_fixture()
+	if f.is_empty():
+		_opposition.add_child(UIKit.label("No match coming up", 13, UIKit.TEXT_DIM))
+		return
+	var opp: CricketTeam = s.opponent(f)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	head.add_child(UIKit.label(opp.name, 18, opp.colour.lightened(0.3)))
+	var row: Array = s.table().filter(func(r): return r.team == opp)
+	if not row.is_empty() and row[0].p > 0:
+		head.add_child(UIKit.label("%s  ·  %d pts" % [UIKit.ordinal(s.position(opp)), row[0].pts], 13, UIKit.TEXT_DIM))
+		head.add_child(UIKit.form_chips(row[0].form.slice(-5)))
+	_opposition.add_child(head)
+	var scouted: bool = s.scouting.any(func(t): return t.get("team") == opp)
+	var scout := UIKit.small_button("Scouting" if scouted else "Scout %s" % opp.short_name, _scout_team.bind(opp), scouted, 110)
+	scout.tooltip_text = "Send a scout to watch them: their ratings get sharper every day"
+	head.add_child(scout)
+	if _scout_message != "":
+		_opposition.add_child(UIKit.label(_scout_message, 12, UIKit.WARNING))
+		_scout_message = ""
+
+	var at_home: Array = s.fixtures.filter(func(x): return x.home == f.home and not x.result.is_empty() and x.result.winner != null)
+	var first_wins: int = at_home.filter(func(x): return x.result.innings[0].team == x.result.winner).size()
+	var venue := "%s pitch at %s." % [str(f.home.home_pitch).capitalize(), f.home.name]
+	if not at_home.is_empty():
+		venue += " Sides batting first have won %d of %d here this season." % [first_wins, at_home.size()]
+	_opposition.add_child(UIKit.wrapped(venue, 13))
+
+	_opposition.add_child(UIKit.label("LIKELY XI", 11, UIKit.TEXT_DIM))
+	_opposition.add_child(_header([["Player", 0], ["Bat", 52], ["Bowl", 52], ["This season", 150]]))
+	for i in opp.players.size():
+		var p: CricketPlayer = opp.players[i]
+		var h := _row(i)
+		h.add_child(_cell("%d. %s" % [i + 1, s.name_tag(p)], 0, UIKit.TEXT, false, 13))
+		for pair in [["bat", p.batting_rating()], ["bowl", p.bowling_rating()]]:
+			h.add_child(_cell(Scouting.text(s, p, pair[1], pair[0]), 52, UIKit.attr_colour(Scouting.estimate(s, p, pair[1], pair[0])), true, 13))
+		h.add_child(_cell(_season_line(p), 150, UIKit.TEXT_DIM, false, 12))
+		_opposition.add_child(h.get_parent())
+	_opposition.add_child(UIKit.label("Ratings as your scouts know them: %d%% known on average." % roundi(
+		opp.players.reduce(func(acc, p): return acc + Scouting.known(s, p), 0.0) / maxf(opp.players.size(), 1.0)), 12, UIKit.TEXT_DIM))
+
+	var batters: Array = opp.squad.filter(func(p): return s.stats[p].runs > 0)
+	batters.sort_custom(func(a, b): return s.stats[a].runs > s.stats[b].runs)
+	if not batters.is_empty():
+		_opposition.add_child(UIKit.label("DANGER BATTERS", 11, UIKit.TEXT_DIM))
+		for p: CricketPlayer in batters.slice(0, 3):
+			var st: Dictionary = s.stats[p]
+			_opposition.add_child(UIKit.wrapped("%s: %d runs at a strike rate of %d. %s" % [p.name, st.runs,
+				roundi(100.0 * st.runs / maxi(st.balls, 1)), _zone_line(s.zones.get(p, {}))], 13, UIKit.TEXT))
+	var bowlers: Array = opp.squad.filter(func(p): return s.stats[p].bowl_balls > 0)
+	bowlers.sort_custom(func(a, b): return s.stats[a].wickets > s.stats[b].wickets)
+	if not bowlers.is_empty():
+		_opposition.add_child(UIKit.label("KEY BOWLERS", 11, UIKit.TEXT_DIM))
+		for p: CricketPlayer in bowlers.slice(0, 3):
+			var st: Dictionary = s.stats[p]
+			_opposition.add_child(UIKit.wrapped("%s (%s): %d wickets, economy %.2f. %s" % [p.name, p.style_name(), st.wickets,
+				st.bowl_runs * 6.0 / maxi(st.bowl_balls, 1), _phase_line(s.phases.get(p, {}))], 13, UIKit.TEXT))
+	var team_zones := {}
+	for p in opp.squad:
+		for z in s.zones.get(p, {}):
+			team_zones[z] = team_zones.get(z, 0) + s.zones[p][z]
+	var total: int = team_zones.values().reduce(func(a, b): return a + b, 0)
+	if total > 0:
+		var leg := 0
+		for z in team_zones:
+			if not Fields.is_off_side(z) and z != "Straight":
+				leg += team_zones[z]
+		var leg_share := 100.0 * leg / total
+		var hint := "a Leg-side field could pay off" if leg_share >= 50.0 else ("an Off-side field could pay off" if leg_share <= 35.0 else "no strong side to their game")
+		_opposition.add_child(UIKit.wrapped("As a side they score %d%% of their runs on the leg side: %s." % [roundi(leg_share), hint], 13, UIKit.WARNING))
+	if batters.is_empty() and bowlers.is_empty():
+		_opposition.add_child(UIKit.label("No matches played yet this season: the report fills in as they play.", 12, UIKit.TEXT_DIM))
+
+
+func _scout_team(opp: CricketTeam) -> void:
+	_scout_message = Scouting.assign(app.season, {"team": opp})
+	_build_opposition()
+
+
+func _season_line(p: CricketPlayer) -> String:
+	var st: Dictionary = app.season.stats[p]
+	var parts := []
+	if st.runs > 0:
+		parts.append("%d runs" % st.runs)
+	if st.wickets > 0:
+		parts.append("%d wkts" % st.wickets)
+	return ", ".join(parts) if not parts.is_empty() else ("%d games" % st.apps if st.apps > 0 else "-")
+
+
+## "62% on the leg side, favourite area midwicket (84 runs)."
+static func _zone_line(z: Dictionary) -> String:
+	var total: int = z.values().reduce(func(a, b): return a + b, 0)
+	if total == 0:
+		return ""
+	var off: int = z.keys().filter(func(k): return Fields.is_off_side(k)).reduce(func(acc, k): return acc + z[k], 0)
+	var best: String = z.keys().reduce(func(a, b): return a if z[a] >= z[b] else b)
+	return "%d%% off side, %d%% leg side; favourite area %s (%d runs)." % [roundi(100.0 * off / total),
+		roundi(100.0 * (total - off - z.get("Straight", 0)) / total), best.to_lower(), z[best]]
+
+
+## "Bowls mostly at the death (6 of 10 overs)."
+static func _phase_line(ph: Dictionary) -> String:
+	var total: int = ph.values().reduce(func(a, b): return a + b, 0)
+	if total == 0:
+		return ""
+	var best: String = ph.keys().reduce(func(a, b): return a if ph[a] >= ph[b] else b)
+	var names := {"powerplay": "in the powerplay", "middle": "in the middle overs", "death": "at the death"}
+	return "Bowls mostly %s (%d of %d overs)." % [names.get(best, best), ph[best], total]
 
 
 # --- XI and batting order -----------------------------------------------------------

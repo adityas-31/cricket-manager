@@ -94,11 +94,11 @@ func _show_search() -> void:
 		var team := s.team_of(p)
 		var club_cell := {"text": team.short_name, "colour": team.colour.lightened(0.3)} if team else {"text": "FA", "colour": UIKit.POSITIVE}
 		rows.append([s.name_tag(p), club_cell,
-			str(p.age), _rating(p.batting_rating()), _rating(p.bowling_rating()),
+			str(p.age), _rating(p, p.batting_rating(), "bat"), _rating(p, p.bowling_rating(), "bowl"),
 			Transfers.money(Transfers.value(p, s)), {"text": str(s.contracts[p].until) if s.contracts.has(p) else "-", "colour": UIKit.TEXT_DIM}])
 	list.add_child(UIKit.table([
 		{"title": "Player", "width": 0}, {"title": "Club", "width": 44}, {"title": "Age", "width": 34, "align": "right"},
-		{"title": "Bat", "width": 34, "align": "center"}, {"title": "Bowl", "width": 38, "align": "center"},
+		{"title": "Bat", "width": 52, "align": "center"}, {"title": "Bowl", "width": 52, "align": "center"},
 		{"title": "Value", "width": 66, "align": "right"}, {"title": "Until", "width": 44, "align": "right"},
 	], rows, func(i):
 		_target = players[i]
@@ -121,7 +121,7 @@ func _search_results(s: Season) -> Array:
 	pool = pool.filter(func(p): return _matches_role(p))
 	match _sort:
 		0:
-			pool.sort_custom(func(a, b): return Transfers.ability(a) > Transfers.ability(b))
+			pool.sort_custom(func(a, b): return Scouting.ability_estimate(s, a) > Scouting.ability_estimate(s, b))
 		1:
 			pool.sort_custom(func(a, b): return Transfers.value(a, s) > Transfers.value(b, s))
 		2:
@@ -164,6 +164,15 @@ func _show_deal(box: VBoxContainer) -> void:
 	var form := UIKit.form_rating(s.form[p])
 	box.add_child(UIKit.stat_row("Form  ·  avg rating", "%s  ·  %s" % [form.text,
 		"%.2f" % s.average_rating(p) if s.stats[p].apps > 0 else "-"], form.colour))
+	var known := Scouting.known(s, p)
+	box.add_child(UIKit.stat_row("Batting  ·  bowling", "%s  ·  %s" % [Scouting.text(s, p, p.batting_rating(), "bat"),
+		Scouting.text(s, p, p.bowling_rating(), "bowl")]))
+	box.add_child(UIKit.stat_row("Scouted", "%d%%" % roundi(known), UIKit.POSITIVE if known >= 100.0 else UIKit.TEXT_DIM))
+	var watching: bool = s.scouting.any(func(t): return t.get("player") == p)
+	if known < 100.0:
+		var scout := UIKit.small_button("Scouting..." if watching else "Send a Scout", _scout.bind(p), watching, 140)
+		scout.tooltip_text = "A scout watches %s; their ratings sharpen every day" % p.name
+		box.add_child(scout)
 	box.add_child(HSeparator.new())
 
 	if not Transfers.window_open(s):
@@ -179,14 +188,16 @@ func _show_deal(box: VBoxContainer) -> void:
 		var row := HBoxContainer.new()
 		var bid := SpinBox.new()
 		bid.min_value = 0
-		bid.max_value = maxf(s.balance[club], 0.0)
-		bid.step = 5000
-		bid.prefix = "£"
+		var unit := Transfers.money_entry()
+		bid.max_value = maxf(s.balance[club], 0.0) / unit.div
+		bid.step = 5000.0 / unit.div
+		bid.prefix = unit.prefix
+		bid.suffix = unit.suffix
 		bid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bid.value = _deal.get("fee", Transfers.value(p, s))
+		bid.value = _deal.get("fee", Transfers.value(p, s)) / unit.div
 		row.add_child(bid)
 		row.add_child(UIKit.small_button("Submit Bid", func():
-			_bid(int(bid.value)), false, 100))
+			_bid(int(bid.value * unit.div)), false, 100))
 		box.add_child(row)
 		if not response.is_empty():
 			var colour := UIKit.WARNING if response.result == "counter" else UIKit.NEGATIVE
@@ -332,5 +343,13 @@ func _picker(items: Array, selected: int, on_pick: Callable) -> OptionButton:
 	return o
 
 
-func _rating(v: float) -> Dictionary:
-	return {"text": "%d" % roundi(v), "colour": UIKit.attr_colour(v)}
+## A rating as far as your scouts know it ("14", or "12-16").
+func _scout(p: CricketPlayer) -> void:
+	var why := Scouting.assign(app.season, {"player": p})
+	_message = why
+	on_shown()
+
+
+func _rating(p: CricketPlayer, v: float, key: String) -> Dictionary:
+	var s: Season = app.season
+	return {"text": Scouting.text(s, p, v, key), "colour": UIKit.attr_colour(Scouting.estimate(s, p, v, key))}

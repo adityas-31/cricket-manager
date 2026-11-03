@@ -120,7 +120,7 @@ func _show_retention() -> void:
 	var squad_card := UIKit.card("Your Squad")
 	left.add_child(squad_card)
 	var squad := UIKit.content(squad_card)
-	squad.add_child(UIKit.grid_header([["Player", 0], ["Age", 40], ["Bat", 40], ["Bowl", 40], ["Salary", 80], ["Until", 50], ["", 80]]))
+	squad.add_child(UIKit.grid_header([["Player", 0], ["Age", 40], ["Bat", 52], ["Bowl", 52], ["Salary", 80], ["Until", 50], ["", 80]]))
 	var players := club.squad.duplicate()
 	players.sort_custom(func(a, b): return Transfers.ability(a) > Transfers.ability(b))
 	for i in players.size():
@@ -153,14 +153,17 @@ func _show_retention() -> void:
 	var pool_card := UIKit.card("In the Pool (%d players)" % s.free_agents.size())
 	right.add_child(pool_card)
 	var pool := UIKit.content(pool_card)
-	pool.add_child(UIKit.grid_header([["Player", 0], ["Age", 40], ["Bat", 40], ["Bowl", 40], ["Base", 80]]))
+	pool.add_child(UIKit.label("Scout reports left: %d (instant, from the auction budget)" % s.reports_left, 12, UIKit.TEXT_DIM))
+	pool.add_child(UIKit.grid_header([["Player", 0], ["Age", 40], ["Bat", 52], ["Bowl", 52], ["Base", 80], ["", 70]]))
 	var best := s.free_agents.duplicate()
-	best.sort_custom(func(a, b): return Transfers.ability(a) > Transfers.ability(b))
+	best.sort_custom(func(a, b): return Scouting.ability_estimate(s, a) > Scouting.ability_estimate(s, b))
 	for i in mini(best.size(), 25):
 		var p: CricketPlayer = best[i]
 		var row := UIKit.grid_row(i)
 		_player_cells(row, p)
 		row.add_child(UIKit.grid_cell(Transfers.money(Auction.base_price(s, p)), 80, UIKit.TEXT_DIM, true, 13))
+		var known: bool = Scouting.known(s, p) >= 100.0
+		row.add_child(UIKit.small_button("Known" if known else "Report", _report.bind(p), known or s.reports_left <= 0, 70))
 		pool.add_child(row.get_parent())
 	pool.add_child(UIKit.wrapped("The best of the pool go under the hammer, marquee players first. Press Start Auction when you're ready."))
 
@@ -172,8 +175,8 @@ func _player_cells(row: HBoxContainer, p: CricketPlayer) -> void:
 	name_cell.mouse_filter = Control.MOUSE_FILTER_PASS
 	row.add_child(name_cell)
 	row.add_child(UIKit.grid_cell(str(p.age), 40, UIKit.TEXT_DIM, true))
-	row.add_child(UIKit.grid_cell("%d" % roundi(p.batting_rating()), 40, UIKit.attr_colour(p.batting_rating()), true))
-	row.add_child(UIKit.grid_cell("%d" % roundi(p.bowling_rating()), 40, UIKit.attr_colour(p.bowling_rating()), true))
+	for pair in [["bat", p.batting_rating()], ["bowl", p.bowling_rating()]]:
+		row.add_child(UIKit.grid_cell(Scouting.text(s, p, pair[1], pair[0]), 52, UIKit.attr_colour(Scouting.estimate(s, p, pair[1], pair[0])), true))
 
 
 # --- live ------------------------------------------------------------------------------
@@ -203,8 +206,15 @@ func _show_live() -> void:
 	attrs.add_theme_constant_override("h_separation", 14)
 	for pair in [["Bat", p.batting_rating()], ["Bowl", p.bowling_rating()], ["Tech", p.a("technique")], ["Timing", p.a("timing")],
 			["Power", p.a("power")], ["Acc", p.a("accuracy")], ["Move", p.a("movement")], ["Var", p.a("variation")], ["Keep", p.a("keeping")]]:
-		attrs.add_child(UIKit.label("%s %d" % [pair[0], roundi(pair[1])], 14, UIKit.attr_colour(pair[1])))
+		var key: String = str(pair[0]).to_lower()
+		attrs.add_child(UIKit.label("%s %s" % [pair[0], Scouting.text(s, p, pair[1], key)], 14,
+			UIKit.attr_colour(Scouting.estimate(s, p, pair[1], key))))
 	body.add_child(attrs)
+	var known := Scouting.known(s, p)
+	if known < 100.0:
+		var report := UIKit.small_button("Scout Report (%d left)" % s.reports_left, _report.bind(p), s.reports_left <= 0, 180)
+		report.tooltip_text = "%d%% known. A report shows their exact ratings." % roundi(known)
+		body.add_child(report)
 	body.add_child(UIKit.stat_row("Base price", Transfers.money(l.base)))
 	var holder: CricketTeam = l.bidder
 	var bid_text := "No bids yet" if holder == null else "%s  ·  %s" % [Transfers.money(l.price), holder.name]
@@ -220,19 +230,21 @@ func _show_live() -> void:
 	bid.tooltip_text = blocker
 	bid.pressed.connect(func(): _act(Auction.club_bid(s)))
 	buttons.add_child(bid)
+	var unit := Transfers.money_entry()
 	_max_bid = SpinBox.new()
-	_max_bid.min_value = Auction.next_price(l)
-	_max_bid.max_value = maxi(Auction.purse(s, club), Auction.next_price(l))
-	_max_bid.step = 5000
-	_max_bid.value = mini(Auction.next_price(l) * 2, int(_max_bid.max_value))
-	_max_bid.prefix = "up to £"
+	_max_bid.min_value = Auction.next_price(l) / unit.div
+	_max_bid.max_value = maxi(Auction.purse(s, club), Auction.next_price(l)) / unit.div
+	_max_bid.step = 5000.0 / unit.div
+	_max_bid.value = mini(Auction.next_price(l) * 2, maxi(Auction.purse(s, club), Auction.next_price(l))) / unit.div
+	_max_bid.prefix = "up to " + unit.prefix
+	_max_bid.suffix = unit.suffix
 	_max_bid.custom_minimum_size.x = 160
 	buttons.add_child(_max_bid)
 	var up_to := Button.new()
 	up_to.text = "Bid up to"
 	up_to.tooltip_text = "Keep bidding for you, one step at a time, until the price passes this"
 	up_to.disabled = blocker != "" and blocker != "You hold the bid"
-	up_to.pressed.connect(func(): _act(Auction.club_bid(s, int(_max_bid.value))))
+	up_to.pressed.connect(func(): _act(Auction.club_bid(s, int(_max_bid.value * unit.div))))
 	buttons.add_child(up_to)
 	buttons.add_child(UIKit.small_button("Pass", func(): _act_pass(), false, 70))
 	var sim := UIKit.small_button("Sim Rest", _sim_rest, false, 90)
@@ -285,6 +297,10 @@ func _show_live() -> void:
 	for i in range(s.auction.index + 1, mini(s.auction.index + 9, lots.size())):
 		var q: CricketPlayer = lots[i]
 		cb.add_child(UIKit.stat_row(s.name_tag(q), "%s  ·  base %s" % [Auction.set_of(q), Transfers.money(Auction.base_price(s, q))]))
+
+
+func _report(p: CricketPlayer) -> void:
+	_act(Scouting.auction_report(app.season, p))
 
 
 func _sim_rest() -> void:

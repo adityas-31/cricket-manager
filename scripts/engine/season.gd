@@ -52,6 +52,7 @@ var credits: Array = []  # data sources to credit (from teams.json's "credits"),
 ## overseas, and a club may field at most overseas_xi of them and hold overseas_squad
 ## (0 = no limit; no host country = nobody is overseas).
 var host_country := ""
+var competition := COMPETITION  # the league's name (teams.json's league.name)
 var overseas_xi := 0
 var overseas_squad := 0
 var fixtures: Array = []  # {id, day, home, away, stage, round, result}
@@ -74,6 +75,11 @@ var training_template := "Balanced"  # the club's default week, a Training.TEMPL
 var training_plan := {}  # day -> [morning, afternoon] sessions set by hand (see Training)
 var training_focus := {}  # CricketPlayer -> their own focus (Training.INDIVIDUAL), if not the team's
 var last_training := {}  # the latest Training.run report, for the Training screen
+var knowledge := {}  # CricketPlayer -> how well the club knows them, 0-100 (see Scouting)
+var scouting: Array = []  # scout assignments: {"player": CricketPlayer} or {"team": CricketTeam}
+var reports_left := 0  # instant scout reports left in this auction
+var zones := {}  # CricketPlayer -> {Fields zone: runs} this season
+var phases := {}  # CricketPlayer -> {phase: overs bowled} this season
 var match_prep := 0  # Match prep sessions since the club's last match (Training.MAX_PREP at most)
 ## Lines describing selection changes made at the last start_match() for the club.
 var last_selection_changes: Array = []
@@ -91,6 +97,7 @@ static func new_career(club_index: int) -> Season:
 	s._set_league(CricketTeam.load_league(TEAMS_PATH))
 	s.club = s.teams[clampi(club_index, 0, s.teams.size() - 1)]
 	s._init_players()
+	Scouting.setup(s)
 	for p: CricketPlayer in s.all_players():
 		s.next_player_id = maxi(s.next_player_id, p.id + 1)
 	Transfers.setup(s)
@@ -100,7 +107,7 @@ static func new_career(club_index: int) -> Season:
 	var first := s.next_user_fixture()
 	s.add_news("Welcome to %s" % s.club.name,
 		"The board expects a top-four finish in the %s. The season opens on %s against %s." % [
-			COMPETITION, s.date_text(first.day), s.opponent(first).name])
+			s.competition, s.date_text(first.day), s.opponent(first).name])
 	return s
 
 
@@ -173,12 +180,15 @@ func is_over() -> bool:
 
 func _set_league(rules: Dictionary) -> void:
 	host_country = str(rules.get("host_country", ""))
+	competition = str(rules.get("name", COMPETITION))
+	Transfers.currency = str(rules.get("currency", "GBP"))
 	overseas_xi = int(rules.get("overseas_in_xi", 0))
 	overseas_squad = int(rules.get("overseas_in_squad", 0))
 
 
 func league_rules() -> Dictionary:
-	return {"host_country": host_country, "overseas_in_xi": overseas_xi, "overseas_in_squad": overseas_squad}
+	return {"name": competition, "currency": Transfers.currency, "host_country": host_country,
+		"overseas_in_xi": overseas_xi, "overseas_in_squad": overseas_squad}
 
 
 func is_overseas(p: CricketPlayer) -> bool:
@@ -238,6 +248,7 @@ func advance() -> bool:
 			injuries.erase(p)
 			if p in club.squad:
 				add_news("%s is fit again" % p.name, "Back in full training and available for selection.")
+	Scouting.daily(self, day - was)
 	last_training = Training.run(self, was, day)
 	for d: int in training_plan.keys():
 		if d <= day:
@@ -302,6 +313,15 @@ func record(f: Dictionary, e: MatchEngine) -> void:
 	f.result = {"winner": winner, "text": text, "innings": innings,
 		"potm": MatchRatings.player_of_match(e, ratings), "ratings": ratings}
 	_update_players(e, ratings)
+	for p in e.shot_zones:
+		var into: Dictionary = zones.get_or_add(p, {})
+		for z in e.shot_zones[p]:
+			into[z] = into.get(z, 0) + e.shot_zones[p][z]
+	for p in e.phase_overs:
+		var into: Dictionary = phases.get_or_add(p, {})
+		for ph in e.phase_overs[p]:
+			into[ph] = into.get(ph, 0) + e.phase_overs[p][ph]
+	Scouting.after_match(self, e)
 	_gate_receipts(f)
 	if involves(f, club):
 		_report(f)
@@ -426,7 +446,7 @@ func _update_playoffs() -> void:
 	if semis.is_empty() and teams.size() < 4:
 		if champion == null:  # too few teams for play-offs: top of the table wins
 			champion = table()[0].team
-			add_news("%s are champions!" % champion.name, "%s top the %s." % [champion.name, COMPETITION])
+			add_news("%s are champions!" % champion.name, "%s top the %s." % [champion.name, competition])
 		return
 	if semis.is_empty():
 		var top := table().slice(0, 4).map(func(r): return r.team)
@@ -448,12 +468,12 @@ func _update_playoffs() -> void:
 			b = swap
 		var d: int = semis[0].day + DAYS_BETWEEN_ROUNDS
 		_add_fixture(d, a, b, "Final", 0)
-		add_news("Final: %s v %s" % [a.name, b.name], "The %s final is on %s." % [COMPETITION, date_text(d)])
+		add_news("Final: %s v %s" % [a.name, b.name], "The %s final is on %s." % [competition, date_text(d)])
 		return
 	if champion == null and not finals[0].result.is_empty():
 		champion = finals[0].result.winner
 		add_news("%s are champions!" % champion.name, "%s win the %s. %s" % [
-			champion.name, COMPETITION, finals[0].result.text])
+			champion.name, competition, finals[0].result.text])
 
 
 # --- table and stats ---------------------------------------------------------------
@@ -632,7 +652,7 @@ func finish_preseason() -> void:
 	var first := next_user_fixture()
 	if not first.is_empty():
 		add_news("Season %d begins" % year, "The %s opens on %s against %s. The transfer window is open until %s." % [
-			COMPETITION, date_text(first.day), opponent(first).name, date_text(Transfers.deadline_day(self))])
+			competition, date_text(first.day), opponent(first).name, date_text(Transfers.deadline_day(self))])
 	save()
 
 
@@ -787,6 +807,9 @@ func _academy_player(t: CricketTeam, names: Dictionary, headline: String) -> voi
 	next_player_id += 1
 	t.squad.append(p)
 	contracts[p] = {"wage": 20000, "until": year + 3}
+	form[p] = 50.0  # call-ups can arrive after the new season's reset (after the auction)
+	condition[p] = 100.0
+	stats[p] = _blank_stats()
 	if t == club:
 		add_news("%s: %s" % [headline, p.name], "A %d-year-old %s joins from the academy." % [
 			p.age, str(CricketPlayer.Role.keys()[p.role]).capitalize().to_lower()])
@@ -826,6 +849,8 @@ func _remove_player(p: CricketPlayer) -> void:
 	injuries.erase(p)
 	listed.erase(p)
 	training_focus.erase(p)
+	knowledge.erase(p)
+	scouting = scouting.filter(func(t): return t.get("player") != p)
 
 
 func _reset_for(new_year: int) -> void:
@@ -839,6 +864,8 @@ func _reset_for(new_year: int) -> void:
 	injuries = {}
 	training_plan = {}
 	match_prep = 0
+	zones = {}
+	phases = {}
 	var everyone := all_players()
 	var new_form := {}
 	condition = {}
@@ -925,7 +952,12 @@ func save() -> void:
 	for p: CricketPlayer in training_focus:
 		data.training_focus[str(p.id)] = training_focus[p]
 	for p: CricketPlayer in stats:
-		data.players[str(p.id)] = {"form": form[p], "condition": condition[p], "stats": stats[p]}
+		data.players[str(p.id)] = {"form": form[p], "condition": condition[p], "stats": stats[p],
+			"knowledge": knowledge.get(p, Scouting.UNKNOWN), "zones": zones.get(p, {}), "phases": phases.get(p, {})}
+	data.scouting = []
+	for target in scouting:
+		data.scouting.append({"player": target.player.id} if target.has("player") else {"team": teams.find(target.team)})
+	data.reports_left = reports_left
 	for f in fixtures:
 		var fd := {"day": f.day, "home": teams.find(f.home), "away": teams.find(f.away), "stage": f.stage,
 			"round": f.round, "result": {}}
@@ -1018,6 +1050,23 @@ static func load_from(path: String) -> Season:
 		s.condition[p] = float(pd.condition)
 		for stat in pd.stats:
 			s.stats[p][stat] = pd.stats[stat]
+		s.knowledge[p] = float(pd.get("knowledge", Scouting.LEAGUE_BASE))
+		var zd: Dictionary = pd.get("zones", {})
+		if not zd.is_empty():
+			s.zones[p] = {}
+			for z in zd:
+				s.zones[p][z] = int(zd[z])
+		var phd: Dictionary = pd.get("phases", {})
+		if not phd.is_empty():
+			s.phases[p] = {}
+			for ph in phd:
+				s.phases[p][ph] = int(phd[ph])
+	for target in data.get("scouting", []):
+		if target.has("player") and by_id.has(int(target.player)):
+			s.scouting.append({"player": by_id[int(target.player)]})
+		elif target.has("team"):
+			s.scouting.append({"team": s.teams[int(target.team)]})
+	s.reports_left = int(data.get("reports_left", 0))
 
 	for fd in data.fixtures:
 		s._add_fixture(int(fd.day), s.teams[int(fd.home)], s.teams[int(fd.away)], fd.stage, int(fd.round))

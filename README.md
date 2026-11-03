@@ -69,7 +69,8 @@ All player and team data lives in `data/teams.json`; nothing is hardcoded in the
 or edit it freely. The shape:
 
 ```json
-{"league": {"host_country": "India", "overseas_in_xi": 4, "overseas_in_squad": 8},
+{"league": {"name": "Premier T20 League", "currency": "INR", "host_country": "India",
+            "overseas_in_xi": 4, "overseas_in_squad": 8},
  "teams": [
   {"name": "Northbridge Royals", "short": "NBR", "colour": "#e53935", "pitch": "balanced",
    "players": [
@@ -84,7 +85,8 @@ or edit it freely. The shape:
 
 - **Team**: `name`, `short` (3 letters, defaults to the name's first three), `colour` (hex; the
   manager's club colour tints the whole UI), `pitch` (`balanced`, `flat`, `green` or `dusty`).
-- **League** (optional): with a `host_country`, players whose `country` is anything else are
+- **League** (optional): `name` is the competition's name; `currency` is `INR` (amounts in
+  lakh and crore, one game unit being Rs 500) or `GBP` (the default). With a `host_country`, players whose `country` is anything else are
   overseas (marked "(OS)" in the game). A club can field at most `overseas_in_xi` of them and
   hold `overseas_in_squad` (0 = no limit). Selection, injury cover, transfers and free-agent
   signings all keep to the limits. Without a `league` block nobody is overseas.
@@ -319,6 +321,17 @@ their academies.
   form halfway back to average, everyone fit. Then the auction (below); once it's over, short
   squads are topped up from free agency and the season starts with the transfer window open.
   Free agents (including unsold players) can be signed any time the window is open, for no fee.
+- **Scouting** (`scouting.gd`, Scouting screen): you know your own players exactly; everyone
+  else's ratings show as ranges ("12-16") that always contain the truth and narrow as you
+  learn. League players start 25% known, free agents and youngsters 5%. Facing a club adds 15%
+  for its XI; up to 3 scouts each watch a player (+20% a day, with a report in the Inbox at
+  90%) or a whole club (+6% a day for all of it). The auction adds 6 instant reports for pool
+  players. Transfers, the Auction and the Opposition Report all show what you know, and lists
+  sort by it.
+- **Opposition Report** (Tactics): the next opponent's position and form, how sides batting
+  first have done at the venue, their likely XI with scouted ratings and season figures, their
+  top three batters and where they score (zones from every match this season), their top
+  three bowlers and which phase they bowl in, and which side of the field they hit to.
 - **The auction** (`auction.gd`, Auction screen), IPL style, between every two seasons:
   - *Retention*: AI clubs release down to 15 players, plus anyone paid over 1.6x their fair
     salary. You can release players into the pool, or re-sign your own out-of-contract players
@@ -362,6 +375,7 @@ scripts/engine/              Simulation, no UI code
   selection.gd               Assistant XI picks, injury cover, selection warnings
   transfers.gd               Values, wages, bids, AI offers, renewals, starting finances
   auction.gd                 The auction between seasons: pool, lots, purses, AI bidding
+  scouting.gd                What the club knows about each player; scouts and reports
   development.gd             Ageing, attribute growth and decline, retirement, youth players
   match_format.gd            T20 / ODI rules, phases, batting tempo
   delivery_model.gd          What happens on each ball  <- main tuning point
@@ -393,6 +407,7 @@ scripts/ui/                  FM24-style interface
   competition_screen.gd      League table, play-offs, leading players
   transfers_screen.gd        Player search and bids, bids for us, contracts and transfer list
   auction_screen.gd          Retentions, the live auction room, and the results
+  scouting_screen.gd         Scout assignments and every player as far as you know them
   finances_screen.gd         Balance, wage budget, transactions, league finances
 tests/
   sim_stats.gd               Calibration: averages over 400 simulated matches

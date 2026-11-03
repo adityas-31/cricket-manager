@@ -18,14 +18,31 @@ const GATE_BASE := 50000
 const GATE_PER_PLACE := 8000
 const PLAYOFF_GATE := 150000
 const WAGE_SHARE := 0.3  # annual wage as a share of value
+## How amounts are shown: "GBP" (£k, £m) or "INR" (lakh and crore, a game unit being
+## RUPEES_PER_UNIT rupees). Set from the league's rules.
+static var currency := "GBP"
+const RUPEES_PER_UNIT := 500.0
 
 
 static func money(amount: float) -> String:
 	var minus := "-" if amount < 0 else ""
 	var a := absf(amount)
+	if currency == "INR":
+		var rupees := a * RUPEES_PER_UNIT
+		if rupees >= 10000000.0:
+			return "%s%.2f cr" % [minus, rupees / 10000000.0]
+		return "%s%d L" % [minus, roundi(rupees / 100000.0)]
 	if a >= 1000000.0:
 		return "%s£%.2fm" % [minus, a / 1000000.0]
 	return "%s£%dk" % [minus, roundi(a / 1000.0)]
+
+
+## For amount pickers: game units per step shown, and the label around the number.
+## {div, prefix, suffix}: shown value = amount / div.
+static func money_entry() -> Dictionary:
+	if currency == "INR":
+		return {"div": 100000.0 / RUPEES_PER_UNIT, "prefix": "", "suffix": "L"}
+	return {"div": 1000.0, "prefix": "£", "suffix": "k"}
 
 
 ## A single ability number on the 1-20 scale.

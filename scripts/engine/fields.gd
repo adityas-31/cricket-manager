@@ -87,6 +87,23 @@ static func auto_preset(approach: int, phase: String) -> String:
 	return "Middle overs" if phase == "middle" else "Balanced"
 
 
+## Scoring zones for wagon wheels and scouting, in the batter's frame.
+const ZONES := ["Straight", "Cover", "Point", "Third man", "Midwicket", "Square leg", "Fine leg"]
+
+
+static func zone(angle: float) -> String:
+	var side := absf(angle)
+	if side < 20.0:
+		return "Straight"
+	if angle > 0.0:
+		return "Cover" if side < 70.0 else ("Point" if side < 110.0 else "Third man")
+	return "Midwicket" if side < 70.0 else ("Square leg" if side < 110.0 else "Fine leg")
+
+
+static func is_off_side(zone_name: String) -> bool:
+	return zone_name in ["Cover", "Point", "Third man"]
+
+
 static func angle_gap(a: float, b: float) -> float:
 	return absf(wrapf(a - b, -180.0, 180.0))
 

@@ -76,6 +76,7 @@ static func open(s: Season, expired: Array) -> void:
 	s.auction = {"stage": "retention", "lots": [], "index": 0, "results": [], "lot": {},
 		"expired": expired.filter(func(p): return p in s.free_agents), "released": released.size()}
 	s.phase = "auction"
+	s.reports_left = Scouting.AUCTION_REPORTS
 	s.add_news("The auction", "%d players are in the pool, %d of them released by other clubs. Before bidding starts you can release players or re-sign your own whose contracts have run out. Purse: %s." % [
 		s.free_agents.size(), released.size(), Transfers.money(purse(s, s.club))])
 	GameLog.event("auction_open", {"pool": s.free_agents.size(), "released": released.size(), "purse": purse(s, s.club)})

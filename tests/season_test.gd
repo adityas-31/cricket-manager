@@ -21,6 +21,7 @@ func _init() -> void:
 		print("League: host %s, overseas %d in the XI, %d in the squad" % [s.host_country, s.overseas_xi, s.overseas_squad])
 		_check(s.teams.all(func(t): return s.overseas_count(t.players) <= s.overseas_xi), "opening XIs keep the overseas limit")
 	_test_transfers(s)
+	_test_scouting_start(s)
 
 	# Track who plays: injured players must never be picked, and the AI should rotate.
 	var used := {}
@@ -102,6 +103,7 @@ func _init() -> void:
 		var someone: CricketPlayer = s.club.squad[0]
 		_check(int(loaded.contracts[loaded.club.squad[0]].wage) == int(s.contracts[someone].wage), "contracts survive")
 
+	_test_scouting_end(s)
 	_test_next_season(s)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
 	print("FAILURES: %d" % _failures if _failures else "ALL CHECKS PASSED")
@@ -241,6 +243,47 @@ func _test_transfers(s: Season) -> void:
 	_check(err == "" and Transfers.contract_years(renewed, s) >= 1, "contract renewed (%s)" % err)
 	var tiny := Transfers.respond(club.players[0], 1, s)
 	_check(tiny.result == "reject", "a £1 bid is rejected")
+
+
+## A new career: own players known, others as ranges that hold the truth; scouts sent out.
+func _test_scouting_start(s: Season) -> void:
+	var rival: CricketTeam = s.teams.filter(func(t): return t != s.club)[0]
+	_check(Scouting.known(s, s.club.squad[0]) == 100.0, "own players fully known")
+	_check(Scouting.known(s, rival.squad[0]) == Scouting.LEAGUE_BASE, "rivals half known")
+	var holds := true
+	for t: CricketTeam in s.teams:
+		for p: CricketPlayer in t.squad:
+			for pair in [["bat", p.batting_rating()], ["bowl", p.bowling_rating()]]:
+				var r := Scouting.range_of(s, p, pair[1], pair[0])
+				if roundi(pair[1]) < r[0] or roundi(pair[1]) > r[1]:
+					holds = false
+	_check(holds, "every range contains the true rating")
+	var r0 := Scouting.range_of(s, rival.squad[0], rival.squad[0].batting_rating(), "bat")
+	_check(r0[1] - r0[0] >= 4, "a half-known player's range is wide (%d-%d)" % r0)
+	_check(Scouting.assign(s, {"team": rival}) == "", "scout a club")
+	var target: CricketPlayer = s.teams.filter(func(t): return t != s.club and t != rival)[0].squad[0]
+	_check(Scouting.assign(s, {"player": target}) == "", "scout a player")
+	_check(Transfers.money(290000) == ("14.50 cr" if Transfers.currency == "INR" else "£290k"), "money shows as %s" % Transfers.money(290000))
+
+
+## After the season: scouting progressed, reports filed, scoring zones and bowling phases kept,
+## all saved.
+func _test_scouting_end(s: Season) -> void:
+	var rival: CricketTeam = s.teams.filter(func(t): return t != s.club)[0]
+	var avg: float = rival.squad.reduce(func(acc, p): return acc + Scouting.known(s, p), 0.0) / rival.squad.size()
+	_check(avg >= 90.0, "a scouted club is well known by the end (%d%%)" % roundi(avg))
+	_check(s.news.any(func(n): return str(n.title).begins_with("Scout report")), "a scout filed a report")
+	var batter: CricketPlayer = s.leaders("runs", 1)[0]
+	var z: Dictionary = s.zones.get(batter, {})
+	var zone_runs: int = z.values().reduce(func(a, b): return a + b, 0)
+	_check(zone_runs > 0 and zone_runs <= int(s.stats[batter].runs), "scoring zones recorded (%d of %d runs)" % [zone_runs, s.stats[batter].runs])
+	var bowler: CricketPlayer = s.leaders("wickets", 1)[0]
+	_check(not s.phases.get(bowler, {}).is_empty(), "bowling phases recorded")
+	s.save()
+	var loaded := Season.load_from(SAVE)
+	var lb: CricketPlayer = loaded.all_players().filter(func(p): return p.id == batter.id)[0]
+	_check(loaded.zones.get(lb, {}) == z and loaded.scouting.size() == s.scouting.size(), "scouting and zones survive a save")
+	print("Scouting: %s known %d%%; %s scored %s; %s bowled %s" % [rival.short_name, roundi(avg), batter.name, z, bowler.name, s.phases[bowler]])
 
 
 func _check(ok: bool, what: String) -> void:

@@ -51,7 +51,7 @@ func title() -> String:
 func subtitle() -> String:
 	if engine == null:
 		return ""
-	var what := "%s  ·  %s" % [Season.COMPETITION, app.season.stage_text(fixture)] if not fixture.is_empty() else "Friendly  ·  %s" % engine.format.name
+	var what := "%s  ·  %s" % [app.season.competition, app.season.stage_text(fixture)] if not fixture.is_empty() else "Friendly  ·  %s" % engine.format.name
 	return "%s v %s  ·  %s  ·  %s pitch" % [engine.teams[0].name, engine.teams[1].name, what, engine.pitch.capitalize()]
 
 
@@ -136,7 +136,7 @@ func _start_fixture(f: Dictionary) -> void:
 	fixture = f
 	engine = app.season.start_match(f)
 	engine.manager_team = app.club
-	_reset_log("%s, %s at %s. %s. %s pitch." % [Season.COMPETITION, app.season.stage_text(f), f.home.name,
+	_reset_log("%s, %s at %s. %s. %s pitch." % [app.season.competition, app.season.stage_text(f), f.home.name,
 		engine.toss_text, engine.pitch.capitalize()])
 	for line in app.season.last_selection_changes:
 		_log.append_text("[color=#ffca28]Team change: %s[/color]\n" % line)

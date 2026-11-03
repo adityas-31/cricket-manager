@@ -137,6 +137,22 @@ func _process(_delta: float) -> bool:
 	_app.show_screen("training")
 	print("training ok: %s" % Training.summary(season.last_training, season))
 
+	# Scouting and the opposition report, now that three rounds have been played.
+	_app.show_screen("tactics")
+	var report_text := " ".join(tactics._opposition.find_children("*", "Label", true, false).map(func(l): return l.text))
+	assert(report_text.contains("LIKELY XI") and report_text.contains("DANGER BATTERS"), "opposition report filled in")
+	_app.show_screen("scouting")
+	var scouting: Node = _app._screens["scouting"]
+	var rival: CricketTeam = season.teams.filter(func(t): return t != club)[0]
+	scouting._assign({"team": rival})
+	assert(season.scouting.any(func(t): return t.get("team") == rival), "scout sent from the screen")
+	scouting._club_filter = 2
+	scouting._build_players()
+	_app.show_screen("transfers")
+	_app._screens["transfers"]._target = rival.squad[0]
+	_app._screens["transfers"].on_shown()
+	print("scouting ok: %d assignments; money shows as %s" % [season.scouting.size(), Transfers.money(290000)])
+
 	# A friendly doesn't touch the season.
 	var match_screen: Node = _app._screens["match"]
 	_app.show_screen("match")
@@ -315,6 +331,8 @@ func _finish(match_screen: Node) -> void:
 			assert(match_screen._review_box.visible, "review prompt shown")
 			match_screen._resolve_review(_reviews_answered % 2 == 0)
 			_reviews_answered += 1
+			if match_screen._break:  # the reviewed ball ended the innings
+				_innings_breaks += 1
 	assert(match_screen.engine.finished, "match finished")
 
 

@@ -1,6 +1,6 @@
 {
   "credits": ["Cricket match data from Cricsheet (https://cricsheet.org), used under the Open Data Commons Attribution License (ODC-By 1.0). Player ratings are derived from it."],
-  "league": {"host_country": "India", "overseas_in_xi": 4, "overseas_in_squad": 8},
+  "league": {"name": "Premier T20 League", "currency": "INR", "host_country": "India", "overseas_in_xi": 4, "overseas_in_squad": 8},
   "teams": [
     {
       "name": "Mumbai Mariners",

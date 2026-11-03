@@ -49,6 +49,10 @@ var pending_review := {}
 var messages := {}
 var message_wait := {}
 var message_uses := {}
+## For scouting: where each batter scored (CricketPlayer -> {Fields zone: runs}) and in
+## which phases each bowler bowled (CricketPlayer -> {phase: overs}). Super overs excluded.
+var shot_zones := {}
+var phase_overs := {}
 
 
 func _init(home: CricketTeam, away: CricketTeam, fmt: MatchFormat, pitch_type := "balanced", seed := -1) -> void:
@@ -316,10 +320,17 @@ func _apply(r: Dictionary, meta: Dictionary) -> Dictionary:
 	event.merge(inn.record(r))
 	event.commentary = Commentary.describe(event, rng)
 	MatchDynamics.after_ball(self, inn, event)
+	if not inn.super_over and r.extra != "wd" and r.runs > 0 and r.distance > 0.0:
+		var zones: Dictionary = shot_zones.get_or_add(meta.batter, {})
+		var z := Fields.zone(r.angle)
+		zones[z] = zones.get(z, 0) + r.runs
 	event.messages_ended = _tick_messages() if r.legal else []
 
 	event.end_of_over = r.legal and inn.legal_balls % 6 == 0
 	if event.end_of_over:
+		if not inn.super_over:
+			var overs: Dictionary = phase_overs.get_or_add(meta.bowler, {})
+			overs[meta.phase] = overs.get(meta.phase, 0) + 1
 		inn.end_over()
 		MatchDynamics.end_of_over(self, inn, meta.bowler)
 

@@ -10,7 +10,7 @@ var _body: VBoxContainer
 
 
 func title() -> String:
-	return Season.COMPETITION
+	return app.season.competition
 
 
 func subtitle() -> String:
@@ -74,7 +74,7 @@ func _show_table() -> void:
 		style.border_width_left = 6
 		style.border_color = s.champion.colour
 		banner.add_theme_stylebox_override("panel", style)
-		banner.add_child(UIKit.label("%s are the %s champions" % [s.champion.name, Season.COMPETITION], 20, Color.WHITE))
+		banner.add_child(UIKit.label("%s are the %s champions" % [s.champion.name, app.season.competition], 20, Color.WHITE))
 		_body.add_child(banner)
 
 	var c := UIKit.card("League Table")
