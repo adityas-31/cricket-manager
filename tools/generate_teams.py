@@ -90,6 +90,8 @@ def dump(data):
     out = ['{']
     if data.get("credits"):
         out.append('  "credits": ' + json.dumps(data["credits"], ensure_ascii=False) + ",")
+    if data.get("league"):
+        out.append('  "league": ' + json.dumps(data["league"], ensure_ascii=False) + ",")
     out.append('  "teams": [')
     for ti, t in enumerate(data["teams"]):
         out.append("    {")
@@ -97,7 +99,7 @@ def dump(data):
             out.append(f'      "{key}": {json.dumps(t[key])},')
         out.append('      "players": [')
         for pi, p in enumerate(t["players"]):
-            head = {k: p[k] for k in ["id", "name", "age", "bats", "bowls", "role", "style"] if k in p}
+            head = {k: p[k] for k in ["id", "name", "country", "age", "bats", "bowls", "role", "style"] if k in p}
             comma = "," if pi < len(t["players"]) - 1 else ""
             out.append("        " + json.dumps(head)[:-1] + ",")
             out.append('         "attributes": ' + json.dumps(p["attributes"]) + "}" + comma)

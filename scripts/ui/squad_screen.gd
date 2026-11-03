@@ -64,7 +64,7 @@ func _rebuild() -> void:
 		if s.is_injured(p):
 			status = {"text": "Injured %dd" % s.injury_days(p), "colour": UIKit.NEGATIVE}
 		rows.append([
-			p.name + ("  †" if p.is_keeper() else ""),
+			s.name_tag(p),
 			status,
 			_rating(p.batting_rating()),
 			_rating(p.bowling_rating()),
@@ -88,7 +88,8 @@ func _show_profile(p: CricketPlayer) -> void:
 	UIKit.clear(_profile)
 	_profile.add_child(UIKit.label(p.name, 22))
 	var s0: Season = app.season
-	_profile.add_child(UIKit.label("%s  ·  %s  ·  age %d  ·  %s, %s a year until %d" % [_role_name(p), p.style_name(), p.age,
+	_profile.add_child(UIKit.label("%s%s  ·  %s  ·  %s  ·  age %d  ·  %s, %s a year until %d" % [p.country if p.country != "" else "Nationality unknown",
+		" (overseas)" if s0.is_overseas(p) else "", _role_name(p), p.style_name(), p.age,
 		Transfers.money(Transfers.value(p, s0)), Transfers.money(s0.contracts[p].wage), s0.contracts[p].until], 13, UIKit.TEXT_DIM))
 
 	var groups := GridContainer.new()

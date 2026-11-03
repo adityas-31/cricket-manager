@@ -93,7 +93,7 @@ func _show_search() -> void:
 	for p: CricketPlayer in players:
 		var team := s.team_of(p)
 		var club_cell := {"text": team.short_name, "colour": team.colour.lightened(0.3)} if team else {"text": "FA", "colour": UIKit.POSITIVE}
-		rows.append([p.name + ("  †" if p.is_keeper() else ""), club_cell,
+		rows.append([s.name_tag(p), club_cell,
 			str(p.age), _rating(p.batting_rating()), _rating(p.bowling_rating()),
 			Transfers.money(Transfers.value(p, s)), {"text": str(s.contracts[p].until) if s.contracts.has(p) else "-", "colour": UIKit.TEXT_DIM}])
 	list.add_child(UIKit.table([
@@ -153,8 +153,8 @@ func _show_deal(box: VBoxContainer) -> void:
 	var p := _target
 	var seller := s.team_of(p)
 	box.add_child(UIKit.label(p.name, 20))
-	box.add_child(UIKit.label("%s  ·  %s  ·  age %d  ·  %s" % [str(CricketPlayer.Role.keys()[p.role]).capitalize(),
-		p.style_name(), p.age, seller.name if seller else "Free agent"], 12, UIKit.TEXT_DIM))
+	box.add_child(UIKit.label("%s  ·  %s  ·  %s  ·  age %d  ·  %s" % [p.country + (" (overseas)" if s.is_overseas(p) else ""),
+		str(CricketPlayer.Role.keys()[p.role]).capitalize(), p.style_name(), p.age, seller.name if seller else "Free agent"], 12, UIKit.TEXT_DIM))
 	box.add_child(UIKit.stat_row("Value", Transfers.money(Transfers.value(p, s))))
 	if seller:
 		box.add_child(UIKit.stat_row("Current wage", "%s a year" % Transfers.money(s.contracts[p].wage)))

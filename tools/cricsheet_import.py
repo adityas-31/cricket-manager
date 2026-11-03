@@ -5,10 +5,15 @@ Attribution License (ODC-By 1.0): credit Cricsheet in any public use, keep its n
 (the README.txt and LICENSE.txt inside each zip), and make the licence clear.
 
 Reads every *_json.zip in a folder (e.g. t20s_male_json.zip, odis_male_json.zip,
-tests_male_json.zip from https://cricsheet.org/downloads/) plus the register's names.csv,
+tests_male_json.zip and ipl_male_json.zip from https://cricsheet.org/downloads/) plus the
+register's names.csv,
 aggregates each player's matches since a date, matches them to the players dataset (which has
 the hands, styles and ages Cricsheet lacks), and turns the numbers into attributes on the
 game's 1-20 scale. tools/import_dataset.py uses it through --cricsheet.
+
+Club T20 leagues listed in CLUB_LEAGUES count as their own format ("T20L", judged against a
+league par); a player's nationality still comes from the international sides they've played
+for (in any year), or the league's host country if they've never played internationals.
 """
 
 import csv
@@ -22,15 +27,22 @@ CREDIT = ("Cricket match data from Cricsheet (https://cricsheet.org), used under
           "Attribution License (ODC-By 1.0). Player ratings are derived from it.")
 
 FORMAT_OF = {"T20": "T20I", "IT20": "T20I", "ODI": "ODI", "ODM": "ODI", "Test": "Test", "MDM": "Test"}
-FORMAT_WEIGHT = {"T20I": 1.0, "ODI": 0.8, "Test": 0.6}
+FORMAT_WEIGHT = {"T20I": 1.0, "T20L": 1.0, "ODI": 0.8, "Test": 0.6}
+# Club leagues read as format "T20L", and the country a player with no international
+# matches is taken to be from.
+CLUB_LEAGUES = {"Indian Premier League": "India"}
 # Death overs start at this 0-based over.
-DEATH_FROM = {"T20I": 15, "ODI": 40}
+DEATH_FROM = {"T20I": 15, "T20L": 15, "ODI": 40}
 NOT_BOWLERS_WICKET = {"run out", "retired hurt", "retired out", "retired not out", "obstructing the field",
                       "timed out", "handled the ball"}
 # What an ordinary international manages in each format.
 PAR = {
     "T20I": {"avg": 25, "sr": 130, "balls_per_out": 20, "dot": 38, "boundary_share": 55, "six_rate": 4.0,
              "econ": 8.0, "bowl_sr": 18, "bowl_avg": 24, "bowl_dot": 38, "death_sr": 160, "death_econ": 10.0},
+    # A franchise league (IPL 2022-25): flatter pitches, shorter boundaries, deeper batting
+    # orders, so the par is well above an international's.
+    "T20L": {"avg": 28, "sr": 150, "balls_per_out": 19, "dot": 34, "boundary_share": 62, "six_rate": 5.5,
+             "econ": 9.2, "bowl_sr": 18, "bowl_avg": 27, "bowl_dot": 34, "death_sr": 185, "death_econ": 11.5},
     "ODI": {"avg": 35, "sr": 90, "balls_per_out": 40, "dot": 50, "boundary_share": 50, "six_rate": 1.5,
             "econ": 5.8, "bowl_sr": 33, "bowl_avg": 32, "bowl_dot": 50, "death_sr": 125, "death_econ": 7.5},
     "Test": {"avg": 35, "sr": 55, "balls_per_out": 70, "dot": 75, "boundary_share": 50, "six_rate": 0.5,
@@ -54,12 +66,13 @@ BOWLING_ATTRS = ("accuracy", "movement", "variation")
 
 def _new_entry():
     return {"bat": defaultdict(Counter), "bowl": defaultdict(Counter), "field": Counter(),
-            "matches": Counter(), "teams": Counter(), "names": set(), "vs": Counter()}
+            "matches": Counter(), "teams": Counter(), "leagues": Counter(), "names": set(), "vs": Counter()}
 
 
 def load(folder: Path, since: str = "2022-01-01"):
     """{cricsheet person id: entry} for every player in matches on or after `since`.
-    entry: bat/bowl {format: Counter}, field Counter, matches {format: n}, teams Counter,
+    entry: bat/bowl {format: Counter}, field Counter, matches {format: n}, teams Counter
+    (international sides, from every year), leagues Counter (club leagues' host countries),
     names (as they appear in the data), vs {bowler id: [balls, runs, outs]} per format."""
     players = defaultdict(_new_entry)
     pairs = defaultdict(Counter)  # (batter, bowler, format) -> balls, runs, outs
@@ -72,21 +85,36 @@ def load(folder: Path, since: str = "2022-01-01"):
                 match = json.loads(zf.read(name))
                 info = match["info"]
                 fmt = FORMAT_OF.get(info.get("match_type"))
-                if fmt is None or info["dates"][0] < since or info.get("team_type", "international") != "international":
+                international = info.get("team_type", "international") == "international"
+                league = info.get("event", {}).get("name", "") if isinstance(info.get("event"), dict) else ""
+                if not international:
+                    fmt = "T20L" if fmt == "T20I" and league in CLUB_LEAGUES else None
+                if fmt is None:
+                    continue
+                if info["dates"][0] < since:
+                    if international:  # older internationals still say who plays for whom
+                        ids = info["registry"]["people"]
+                        for team, names in info["players"].items():
+                            for n in names:
+                                players[ids[n]]["teams"][team] += 1
                     continue
                 read[fmt] += 1
-                _add_match(match, fmt, players, pairs)
-    return players, pairs, read
+                _add_match(match, fmt, players, pairs, None if international else CLUB_LEAGUES[league])
+    # Players only seen in older internationals were kept for nationality; drop them.
+    return {k: v for k, v in players.items() if v["matches"]}, pairs, read
 
 
-def _add_match(match, fmt, players, pairs):
+def _add_match(match, fmt, players, pairs, league_country=None):
     info = match["info"]
     ids = info["registry"]["people"]
     for team, names in info["players"].items():
         for n in names:
             p = players[ids[n]]
             p["matches"][fmt] += 1
-            p["teams"][team] += 1
+            if league_country:
+                p["leagues"][league_country] += 1
+            else:
+                p["teams"][team] += 1
             p["names"].add(n)
     death = DEATH_FROM.get(fmt, 10 ** 6)
     for innings in match.get("innings", []):
@@ -169,13 +197,26 @@ def _norm(name):
     return " ".join(re.sub(r"[-.]", " ", name).lower().split())
 
 
+def nationality(entry):
+    """The country a player has played for most (composite sides like a World XI don't
+    count), else a league's host country."""
+    countries = [(t, n) for t, n in entry["teams"].most_common() if " XI" not in t]
+    if countries:
+        return countries[0][0]
+    return entry["leagues"].most_common(1)[0][0] if entry["leagues"] else ""
+
+
 def match_players(entries, variants, rows):
     """Links Cricsheet people to rows of the players dataset, within the country they played
     for. In order: the exact full name; one name being the start of the other ("Mahmudullah",
     "Mohammad Wasim Jr"); surname + first initial (Cricsheet mostly writes "MA Starc"), using
     further initials against middle names when there's a choice; surname + any of the initials
     (Sri Lankan initials list every given name: "PHKD Mendis" is Kamindu Mendis). Ties go to
-    a real profile photo, then the lowest id. Returns {person id: row}."""
+    a real profile photo, then the lowest id. A player only seen in club leagues whose exact
+    name isn't in the league's host country (an overseas player whose country Cricsheet
+    doesn't cover, like Afghanistan) is looked for by exact full name in every country before
+    the looser matches are tried.
+    Returns {person id: row}."""
     def rank(r):
         return ("placeholder" in r["image_path"], int(r["id"]))
     by_country = defaultdict(list)
@@ -183,13 +224,15 @@ def match_players(entries, variants, rows):
         by_country[r["country_name"]].append(r)
     matched = {}
     for pid, e in entries.items():
-        country = e["teams"].most_common(1)[0][0] if e["teams"] else ""
+        country = nationality(e)
         pool = by_country.get(country, [])
         if not pool:
             continue
         names = sorted(e["names"]) + variants.get(pid, [])
         wanted = {_norm(n) for n in names}
         hits = [r for r in pool if _norm(r["fullname"]) in wanted]
+        if not hits and not any(" XI" not in t for t in e["teams"]):
+            hits = [r for r in rows if _norm(r["fullname"]) in wanted]
         if not hits:
             hits = [r for r in pool for w in wanted if " " in w or len(w) > 6
                     if _norm(r["fullname"]).startswith(w + " ") or w.startswith(_norm(r["fullname"]) + " ")]

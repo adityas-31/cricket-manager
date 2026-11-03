@@ -1,0 +1,21 @@
+{
+ "_comment": "Franchise league for tools/import_dataset.py --league. Players from host_country are local; everyone else is overseas. overseas_per_team is how many the draft gives each club; overseas_in_squad and overseas_in_xi are the limits the game enforces. overseas_countries lists where overseas players come from ([] = everywhere). Teams: name, short code, colour, home pitch (balanced, flat, green or dusty). Edit freely, then rerun the import.",
+ "host_country": "India",
+ "squad": 18,
+ "overseas_per_team": 6,
+ "overseas_in_squad": 8,
+ "overseas_in_xi": 4,
+ "overseas_countries": ["Australia", "England", "South Africa", "New Zealand", "West Indies", "Afghanistan", "Sri Lanka", "Bangladesh", "Pakistan"],
+ "teams": [
+  {"name": "Mumbai Mariners", "short": "MUM", "colour": "#1d5fb4", "pitch": "flat"},
+  {"name": "Chennai Cyclones", "short": "CHE", "colour": "#e0b21b", "pitch": "dusty"},
+  {"name": "Bengaluru Blazers", "short": "BEN", "colour": "#c4232b", "pitch": "flat"},
+  {"name": "Kolkata Tigers", "short": "KOL", "colour": "#6a3fa0", "pitch": "dusty"},
+  {"name": "Delhi Dragons", "short": "DEL", "colour": "#14848f", "pitch": "balanced"},
+  {"name": "Hyderabad Hawks", "short": "HYD", "colour": "#ef6c1a", "pitch": "flat"},
+  {"name": "Jaipur Jaguars", "short": "JAI", "colour": "#e0479a", "pitch": "dusty"},
+  {"name": "Punjab Panthers", "short": "PUN", "colour": "#8d99a6", "pitch": "green"},
+  {"name": "Ahmedabad Arrows", "short": "AHM", "colour": "#2e8b57", "pitch": "balanced"},
+  {"name": "Lucknow Lancers", "short": "LUC", "colour": "#1fa9d6", "pitch": "flat"}
+ ]
+}

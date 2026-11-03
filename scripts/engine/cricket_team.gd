@@ -45,6 +45,13 @@ static func load_all(path: String) -> Array:
 	return teams
 
 
+## A teams file's optional league rules: {host_country, overseas_in_xi, overseas_in_squad}.
+## Without them (international sides) nobody counts as overseas.
+static func load_league(path: String) -> Dictionary:
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return data.get("league", {}) if typeof(data) == TYPE_DICTIONARY else {}
+
+
 ## The data credits a teams file asks to be shown (its optional "credits" list).
 static func load_credits(path: String) -> Array:
 	var data = JSON.parse_string(FileAccess.get_file_as_string(path))

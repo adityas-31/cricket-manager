@@ -30,9 +30,9 @@ const TIE_POINTS := 1
 const PRIZE_MONEY := [1000000, 600000, 350000, 350000]
 const PRIZE_REST := 200000
 ## AI clubs re-sign out-of-contract players ranked this high in their squad (if under 34).
-const KEEP_RANK := 13
+const KEEP_RANK := 16
 ## AI clubs top up from free agency to this many players between seasons.
-const AI_SQUAD_TARGET := 15
+const AI_SQUAD_TARGET := 18
 const WEEKDAYS := ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -48,6 +48,12 @@ var free_agents: Array = []  # players without a club
 var next_player_id := 1  # for youth players, above every id in the database
 var history: Array = []  # one summary per finished season, see _season_summary()
 var credits: Array = []  # data sources to credit (from teams.json's "credits"), shown on Home
+## League rules from teams.json's "league" block: players from outside host_country are
+## overseas, and a club may field at most overseas_xi of them and hold overseas_squad
+## (0 = no limit; no host country = nobody is overseas).
+var host_country := ""
+var overseas_xi := 0
+var overseas_squad := 0
 var fixtures: Array = []  # {id, day, home, away, stage, round, result}
 var news: Array = []  # {day, title, body}, oldest first
 var form := {}  # CricketPlayer -> 0-100, 50 = average
@@ -79,6 +85,7 @@ static func new_career(club_index: int) -> Season:
 	var s := Season.new()
 	s.teams = CricketTeam.load_all(TEAMS_PATH)
 	s.credits = CricketTeam.load_credits(TEAMS_PATH)
+	s._set_league(CricketTeam.load_league(TEAMS_PATH))
 	s.club = s.teams[clampi(club_index, 0, s.teams.size() - 1)]
 	s._init_players()
 	for p: CricketPlayer in s.all_players():
@@ -159,6 +166,34 @@ func last_user_result() -> Dictionary:
 
 func is_over() -> bool:
 	return champion != null
+
+
+func _set_league(rules: Dictionary) -> void:
+	host_country = str(rules.get("host_country", ""))
+	overseas_xi = int(rules.get("overseas_in_xi", 0))
+	overseas_squad = int(rules.get("overseas_in_squad", 0))
+
+
+func league_rules() -> Dictionary:
+	return {"host_country": host_country, "overseas_in_xi": overseas_xi, "overseas_in_squad": overseas_squad}
+
+
+func is_overseas(p: CricketPlayer) -> bool:
+	return host_country != "" and p.country != "" and p.country != host_country
+
+
+## A player's name as lists show it: † for keepers, (OS) for overseas players.
+func name_tag(p: CricketPlayer) -> String:
+	return p.name + ("  †" if p.is_keeper() else "") + ("  (OS)" if is_overseas(p) else "")
+
+
+func overseas_count(players: Array) -> int:
+	return players.filter(func(p): return is_overseas(p)).size()
+
+
+## Whether a squad has room for another overseas player (always, if p isn't one).
+func overseas_room(squad: Array, p: CricketPlayer) -> bool:
+	return not is_overseas(p) or overseas_squad <= 0 or overseas_count(squad) < overseas_squad
 
 
 func is_injured(p: CricketPlayer) -> bool:
@@ -729,6 +764,7 @@ func _youth_intake() -> void:
 ## Promotes a youngster from a club's academy into its squad.
 func _academy_player(t: CricketTeam, names: Dictionary, headline: String) -> void:
 	var p := Development.youth_player(next_player_id, rng, names, t.name)
+	p.country = host_country if host_country != "" else t.name  # academies are local
 	next_player_id += 1
 	t.squad.append(p)
 	contracts[p] = {"wage": 20000, "until": year + 3}
@@ -742,9 +778,12 @@ func _academy_player(t: CricketTeam, names: Dictionary, headline: String) -> voi
 func _sign_free_agents() -> void:
 	for t: CricketTeam in teams:
 		var target := AI_SQUAD_TARGET if t != club else CricketTeam.XI_SIZE + 1
-		while t.squad.size() < target and not free_agents.is_empty():
-			free_agents.sort_custom(func(a, b): return Transfers.ability(a) > Transfers.ability(b))
-			var p: CricketPlayer = free_agents[0]
+		while t.squad.size() < target:
+			var fits := free_agents.filter(func(x): return overseas_room(t.squad, x))
+			if fits.is_empty():
+				break
+			fits.sort_custom(func(a, b): return Transfers.ability(a) > Transfers.ability(b))
+			var p: CricketPlayer = fits[0]
 			Transfers.complete(p, t, 0, Transfers.wage_demand(p, self), Transfers.demand_years(p), self)
 			if t == club:
 				add_news("The board signs %s" % p.name, "With the squad too small to field an XI, the board brought in a free agent.")
@@ -817,6 +856,7 @@ func save() -> void:
 		"news": news,
 		"history": history,
 		"credits": credits,
+		"league": league_rules(),
 		"people": all_players().map(func(p): return p.to_dict()),
 		"free_agents": free_agents.map(func(p): return p.id),
 		"teams": [],
@@ -968,6 +1008,7 @@ static func load_from(path: String) -> Season:
 	s.news = data.news
 	s.history = data.history
 	s.credits = data.get("credits", [])
+	s._set_league(data.get("league", {}))
 	return s
 
 

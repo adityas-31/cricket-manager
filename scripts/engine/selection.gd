@@ -25,8 +25,24 @@ static func available(team: CricketTeam, season: Season) -> Array:
 	return team.squad.filter(func(p): return not season.is_injured(p))
 
 
+## Whether p can join an XI without breaking the league's overseas limit.
+static func fits(xi: Array, p: CricketPlayer, season: Season) -> bool:
+	return not season.is_overseas(p) or season.overseas_xi <= 0 or season.overseas_count(xi) < season.overseas_xi
+
+
+## Adds the first `count` players of a sorted list that fit the overseas limit.
+static func _take(xi: Array, sorted: Array, count: int, season: Season) -> void:
+	var added := 0
+	for p in sorted:
+		if added >= count:
+			return
+		if not p in xi and fits(xi, p, season):
+			xi.append(p)
+			added += 1
+
+
 ## The assistant's XI: the best keeper, five bowling options, then the best batters,
-## batting in order of batting quality.
+## batting in order of batting quality, within the league's overseas limit.
 static func auto_select(team: CricketTeam, season: Season) -> void:
 	var pool := available(team, season)
 	var xi := []
@@ -34,16 +50,15 @@ static func auto_select(team: CricketTeam, season: Season) -> void:
 	if keepers.is_empty():
 		keepers = pool.duplicate()
 	keepers.sort_custom(func(a, b): return a.a("keeping") + a.batting_rating() > b.a("keeping") + b.batting_rating())
-	if not keepers.is_empty():
-		xi.append(keepers[0])
+	_take(xi, keepers, 1, season)
 
 	var bowlers := pool.filter(func(p): return not p in xi and is_bowling_option(p))
 	bowlers.sort_custom(func(a, b): return value(a, season, a.bowling_rating()) > value(b, season, b.bowling_rating()))
-	xi.append_array(bowlers.slice(0, BOWLING_OPTIONS))
+	_take(xi, bowlers, BOWLING_OPTIONS, season)
 
 	var rest := pool.filter(func(p): return not p in xi)
 	rest.sort_custom(func(a, b): return value(a, season, a.batting_rating()) > value(b, season, b.batting_rating()))
-	xi.append_array(rest.slice(0, CricketTeam.XI_SIZE - xi.size()))
+	_take(xi, rest, CricketTeam.XI_SIZE - xi.size(), season)
 
 	xi.sort_custom(func(a, b): return a.batting_rating() > b.batting_rating())
 	team.players = xi
@@ -52,7 +67,8 @@ static func auto_select(team: CricketTeam, season: Season) -> void:
 
 ## Keeps the manager's XI legal before a match: injured players are swapped for the best
 ## available reserve of the same kind (keeper, bowler or batter) in the same batting slot,
-## and gaps are filled. Returns a line per change.
+## overseas players over the limit make way for local ones, and gaps are filled. Returns a
+## line per change.
 static func ensure_valid(team: CricketTeam, season: Season) -> Array:
 	var changes := []
 	for i in team.players.size():
@@ -65,8 +81,19 @@ static func ensure_valid(team: CricketTeam, season: Season) -> Array:
 		team.players[i] = cover
 		changes.append("%s replaces the injured %s" % [cover.name, out.name])
 	team.players = team.players.filter(func(p): return not season.is_injured(p))
+	while season.overseas_xi > 0 and season.overseas_count(team.players) > season.overseas_xi:
+		var extra: Array = team.players.filter(func(p): return season.is_overseas(p))
+		extra.sort_custom(func(a, b): return _overall(a, season) < _overall(b, season))
+		var out: CricketPlayer = extra[0]
+		var i := team.players.find(out)
+		team.players.remove_at(i)
+		var cover := _best_cover(team, season, out)
+		if cover == null:
+			break
+		team.players.insert(i, cover)
+		changes.append("%s replaces %s (only %d overseas players allowed)" % [cover.name, out.name, season.overseas_xi])
 	while team.players.size() < CricketTeam.XI_SIZE:
-		var pool := available(team, season).filter(func(p): return not p in team.players)
+		var pool := available(team, season).filter(func(p): return not p in team.players and fits(team.players, p, season))
 		if pool.is_empty():
 			break
 		pool.sort_custom(func(a, b): return _overall(a, season) > _overall(b, season))
@@ -82,6 +109,9 @@ static func issues(team: CricketTeam, season: Season) -> Array:
 		out.append("The XI has %d players; pick %d" % [team.players.size(), CricketTeam.XI_SIZE])
 	if not team.players.any(func(p): return p.is_keeper()):
 		out.append("No specialist wicketkeeper selected")
+	var overseas := season.overseas_count(team.players)
+	if season.overseas_xi > 0 and overseas > season.overseas_xi:
+		out.append("%d overseas players in the XI (the limit is %d)" % [overseas, season.overseas_xi])
 	var options := team.players.filter(func(p): return is_bowling_option(p)).size()
 	if options < BOWLING_OPTIONS:
 		out.append("Only %d bowling options (need %d for 20 overs)" % [options, BOWLING_OPTIONS])
@@ -94,7 +124,8 @@ static func issues(team: CricketTeam, season: Season) -> Array:
 
 
 static func _best_cover(team: CricketTeam, season: Season, out: CricketPlayer) -> CricketPlayer:
-	var pool := available(team, season).filter(func(p): return not p in team.players)
+	var others := team.players.filter(func(p): return p != out)
+	var pool := available(team, season).filter(func(p): return not p in team.players and fits(others, p, season))
 	if pool.is_empty():
 		return null
 	var same := pool.filter(func(p): return _kind(p) == _kind(out))

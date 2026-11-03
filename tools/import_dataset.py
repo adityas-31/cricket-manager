@@ -10,11 +10,18 @@ an `id` column (the dataset's player id) plus any attribute columns (technique, 
 power, vs_spin, running, accuracy, movement, speed, variation, catching, fielding, keeping,
 composure, concentration, aggression, stamina) on the game's 1-20 scale.
 
+With --league data/league.json it builds a franchise league instead (IPL style): the
+league's host country supplies the local players, the listed countries the overseas ones,
+everyone is rated the same way, and a snake draft by strength shares them out so the clubs
+come out even, each with the same number of overseas players. teams.json then carries the
+league's overseas limits, which the game enforces.
+
 Examples (from the project root):
   py -3 tools/import_dataset.py "%USERPROFILE%\\Downloads\\cricket-players-2023.zip"
   py -3 tools/import_dataset.py data.zip --teams 10
   py -3 tools/import_dataset.py data.zip --countries "India,England,Australia,New Zealand"
   py -3 tools/import_dataset.py data.zip --gender f --ratings my_ratings.csv
+  py -3 tools/import_dataset.py data.zip --cricsheet data/cricsheet --league data/league.json
 
 The existing teams.json is copied to a dated teams.backup-<time>.json first. Start a new career in the game
 to use the new data (existing careers keep their own copy of the database).
@@ -183,6 +190,85 @@ def pick_squad(rows, size, key=prominence):
     return squad[:size]
 
 
+def pick_pool(rows, size, key):
+    """The `size` best players by key, split by role in SQUAD_PLAN's proportions, with
+    about a third of the bowlers spinners where there are enough."""
+    total = sum(n for _, n in SQUAD_PLAN)
+    counts = {role: round(size * n / total) for role, n in SQUAD_PLAN}
+    counts["bowler"] += size - sum(counts.values())
+    by_role = {role: [] for role, _ in SQUAD_PLAN}
+    for r in sorted(rows, key=key, reverse=True):
+        by_role[POSITION_ROLE.get(r["position"], "batter")].append(r)
+    chosen = []
+    for role, count in counts.items():
+        pool = by_role[role]
+        if role == "bowler":
+            spin = [r for r in pool if "spin" in BOWLING_STYLE.get(r["bowlingstyle"], ("",))[0]]
+            pace = [r for r in pool if r not in spin]
+            picked = spin[: count // 3] + pace[: count - min(count // 3, len(spin))]
+            picked += [r for r in pool if r not in picked][: count - len(picked)]
+        else:
+            picked = pool[:count]
+        chosen += [(r, role) for r in picked]
+    taken = {r["id"] for r, _ in chosen}
+    leftovers = sorted((r for r in rows if r["id"] not in taken), key=key, reverse=True)
+    chosen += [(r, POSITION_ROLE.get(r["position"], "batter")) for r in leftovers[: size - len(chosen)]]
+    return chosen[:size]
+
+
+def strength(p):
+    """One number for how good a player is, for the league draft: their better skill, plus
+    some of the other for all-rounders and some keeping for keepers."""
+    a = p["attributes"]
+    bat = 0.35 * a["technique"] + 0.3 * a["timing"] + 0.15 * a["power"] + 0.1 * a["composure"] + 0.1 * a["concentration"]
+    bowl = (0.4 * a["accuracy"] + 0.3 * a["movement"] + 0.15 * a["variation"]) / 0.85
+    s = max(bat, bowl) + (0.35 * min(bat, bowl) if p["role"] == "all_rounder" else 0.0)
+    return s + (0.15 * a["keeping"] if p["role"] == "keeper" else 0.0)
+
+
+def role_quota(squad):
+    """Players of each role in a squad of this size, in SQUAD_PLAN's proportions (largest
+    remainders get the spare places)."""
+    total = sum(n for _, n in SQUAD_PLAN)
+    exact = {role: squad * n / total for role, n in SQUAD_PLAN}
+    quota = {role: int(v) for role, v in exact.items()}
+    for role in sorted(exact, key=lambda r: exact[r] - quota[r], reverse=True)[: squad - sum(quota.values())]:
+        quota[role] += 1
+    return quota
+
+
+def draft(cfg, players, seed=2026):
+    """Snake draft: each round every club takes the strongest player left that fits its role
+    quota and its local/overseas split (the role quota gives way if nobody fits). Players
+    rated from match data go before ones with generated ratings, which sit on a different
+    scale. Players nobody takes are left out."""
+    host, squad, per_team = cfg["host_country"], cfg["squad"], cfg["overseas_per_team"]
+    quota = role_quota(squad)
+    pool = sorted(players, key=lambda p: (p.get("rated", False), strength(p)), reverse=True)
+    teams = [dict(t, players=[]) for t in cfg["teams"]]
+    order = list(range(len(teams)))
+    random.Random(seed).shuffle(order)
+    for rnd in range(squad):
+        for ti in (order if rnd % 2 == 0 else order[::-1]):
+            ps = teams[ti]["players"]
+            overseas = sum(p["country"] != host for p in ps)
+
+            def fits(p, strict):
+                if p["country"] != host and overseas >= per_team:
+                    return False
+                if p["country"] == host and len(ps) - overseas >= squad - per_team:
+                    return False
+                return not strict or sum(q["role"] == p["role"] for q in ps) < quota[p["role"]]
+            pick = next((p for p in pool if fits(p, True)), None) or next((p for p in pool if fits(p, False)), None)
+            if pick:
+                ps.append(pick)
+                pool.remove(pick)
+    order_key = {"batter": 0, "keeper": 1, "all_rounder": 2, "bowler": 3}
+    for t in teams:
+        t["players"].sort(key=lambda p: (order_key[p["role"]], -strength(p)))
+    return teams
+
+
 def is_bowling_option(p):
     return p["role"] == "bowler" or (p["role"] == "all_rounder" and p["style"] != "medium")
 
@@ -255,6 +341,29 @@ def level_unrated_teams(teams, rated_ids):
               f"(batting {bat_shift:+.1f}, bowling {bowl_shift:+.1f})")
 
 
+# Batting and bowling strength (as _strength measures them) of the average international side
+# the match engine is calibrated on (tests/sim_stats.gd). A league full of the world's best
+# batters scores far more, so league_level brings it back to these.
+LEAGUE_TARGET_BAT = 11.8
+LEAGUE_TARGET_BOWL = 12.2
+
+
+def level_league(teams):
+    """Shifts every player's batting and bowling attributes by the same amount so the
+    league's average side matches the calibrated strengths. Who is better than whom is
+    unchanged."""
+    bat_w, bowl_w = [0.35, 0.3, 0.15, 0.1, 0.1], [0.4, 0.3, 0.15]
+    bat_shift = LEAGUE_TARGET_BAT - sum(_strength(t, BAT_ATTRS, bat_w, 7) for t in teams) / len(teams)
+    bowl_shift = (LEAGUE_TARGET_BOWL - sum(_strength(t, BOWL_ATTRS, bowl_w, 5) for t in teams) / len(teams)) / sum(bowl_w)
+    for t in teams:
+        for p in t["players"]:
+            for a in BAT_ATTRS:
+                p["attributes"][a] = max(1, min(20, round(p["attributes"][a] + bat_shift)))
+            for a in BOWL_ATTRS:
+                p["attributes"][a] = max(1, min(20, round(p["attributes"][a] + bowl_shift)))
+    print(f"Levelled the league to the calibrated strengths (batting {bat_shift:+.1f}, bowling {bowl_shift:+.1f})")
+
+
 def validate(teams):
     """Prints a per-team report and returns a list of problems the game would trip over."""
     problems = []
@@ -297,6 +406,9 @@ def main():
                         help="match stats (batsman.csv + bowlers.csv, .zip or folder): rates the players in it "
                              "from their numbers, and builds their country's squad around them")
     parser.add_argument("--ratings", type=Path, help="CSV of your own ratings to apply by player id (applied last)")
+    parser.add_argument("--league", type=Path,
+                        help="a league file (see data/league.json): build franchise teams from its host country "
+                             "and overseas countries instead of one team per country")
     parser.add_argument("--show", type=int, default=25, help="how many rated players to list (default 25)")
     parser.add_argument("--out", type=Path, default=ROOT / "data" / "teams.json")
     parser.add_argument("--names-out", type=Path, default=ROOT / "data" / "names.json",
@@ -323,7 +435,17 @@ def main():
     for r, age in eligible:
         by_country.setdefault(r["country_name"], []).append(r)
     ages = {r["id"]: age for r, age in eligible}
-    if args.countries:
+    league = json.loads(args.league.read_text(encoding="utf-8")) if args.league else None
+    if league:
+        overseas_from = league.get("overseas_countries") or [c for c in by_country if c != league["host_country"]]
+        chosen = [league["host_country"]] + [c for c in overseas_from if c != league["host_country"]]
+        missing = [c for c in chosen if c not in by_country]
+        if league["host_country"] in missing:
+            sys.exit(f"No eligible players from the host country {league['host_country']}")
+        if missing:
+            print(f"No eligible players from {', '.join(missing)}; skipping them")
+        chosen = [c for c in chosen if c in by_country]
+    elif args.countries:
         chosen = [c.strip() for c in args.countries.split(",") if c.strip()]
         missing = [c for c in chosen if c not in by_country]
         if missing:
@@ -366,19 +488,65 @@ def main():
             cs_by_id[row["id"]] = cs_players[pid]
             cs_played[row["id"]] = cricsheet_import.appearances(cs_players[pid])
             cs_spin[row["id"]] = spin_records.get(pid, {})
-        in_chosen = [pid for pid, e in cs_players.items() if e["teams"] and e["teams"].most_common(1)[0][0] in chosen]
-        print(f"Cricsheet: {sum(read.values())} international matches since {args.since} "
+        in_chosen = [pid for pid, e in cs_players.items() if cricsheet_import.nationality(e) in chosen]
+        print(f"Cricsheet: {sum(read.values())} matches since {args.since} "
               f"({', '.join(f'{n} {f}' for f, n in sorted(read.items()))}); matched "
               f"{sum(1 for pid in in_chosen if pid in matched)} of {len(in_chosen)} players from the chosen countries")
 
     def squad_key(r):
         return (cs_played.get(r["id"], 0), played.get(r["id"], 0), prominence(r))
 
+    rated = []
+
+    def rate(p):
+        pid = str(p["id"])
+        before = dict(p["attributes"])
+        if pid in cs_by_id:
+            p["attributes"].update(cricsheet_import.ratings(cs_by_id[pid], cs_spin[pid], p["attributes"],
+                                                            p["role"] == "keeper"))
+            rated.append((p, before, cs_played[pid], "Cricsheet"))
+        elif pid in stats_by_id:
+            p["attributes"].update(stats_import.ratings(stats_by_id[pid], p["attributes"]))
+            rated.append((p, before, played[pid], "stats"))
+        p["rated"] = pid in cs_by_id or pid in stats_by_id
+
+    def make_pool(rows, size, by_role=True):
+        picked = pick_pool(rows, size, squad_key) if by_role else             [(r, POSITION_ROLE.get(r["position"], "batter")) for r in sorted(rows, key=squad_key, reverse=True)[:size]]
+        ranked = sorted((r for r, _ in picked), key=squad_key, reverse=True)
+        standing = {r["id"]: 1.0 - 2.0 * i / max(len(ranked) - 1, 1) for i, r in enumerate(ranked)}
+        out = []
+        for r, role in picked:
+            p = make_player(r, role, ages[r["id"]], standing[r["id"]])
+            p["country"] = r["country_name"]
+            rate(p)
+            out.append(p)
+        return out
+
     colours = team_colours(len(chosen))
     used_codes = set()
     teams = []
-    rated = []
-    for i, country in enumerate(chosen):
+    if league:
+        n = len(league["teams"])
+        per_team = league["overseas_per_team"]
+        # Rate three candidates per place, then let the draft take the best of them.
+        local = make_pool(by_country[league["host_country"]], 3 * n * (league["squad"] - per_team))
+        # Overseas candidates come evenly from every listed country, so smaller ones get a look.
+        per_country = -(-3 * n * per_team // max(len(chosen) - 1, 1))
+        # Their best known players, whatever the role: the draft balances roles.
+        overseas = [p for c in chosen[1:] for p in make_pool(by_country[c], per_country, by_role=False)]
+        teams = draft(league, local + overseas)
+        level_league(teams)
+        drafted = {p["id"] for t in teams for p in t["players"]}
+        rated = [x for x in rated if x[0]["id"] in drafted]
+        os_drafted = Counter(p["country"] for t in teams for p in t["players"] if p["country"] != league["host_country"])
+        print(f"League: {n} clubs drafted from {len(local)} {league['host_country']} and {len(overseas)} overseas "
+              f"candidates; overseas players by country: {', '.join(f'{c} {k}' for c, k in os_drafted.most_common())}")
+        for t in teams:
+            t["strength"] = sum(sorted((strength(p) for p in t["players"]), reverse=True)[:11]) / 11
+            print(f"  {t['name']:22} best-XI strength {t['strength']:.2f}, overseas "
+                  f"{sum(p['country'] != league['host_country'] for p in t['players'])}")
+            del t["strength"]
+    for i, country in enumerate(chosen if not league else []):
         rows = by_country[country]
         continent = Counter(r["continent_name"] for r in rows).most_common(1)[0][0]
         squad = pick_squad(rows, args.squad, squad_key)
@@ -386,15 +554,8 @@ def main():
         standing = {r["id"]: 1.0 - 2.0 * i / max(len(ranked) - 1, 1) for i, r in enumerate(ranked)}
         team_players = [make_player(r, role, ages[r["id"]], standing[r["id"]]) for r, role in squad]
         for p in team_players:
-            pid = str(p["id"])
-            before = dict(p["attributes"])
-            if pid in cs_by_id:
-                p["attributes"].update(cricsheet_import.ratings(cs_by_id[pid], cs_spin[pid], p["attributes"],
-                                                                p["role"] == "keeper"))
-                rated.append((p, before, cs_played[pid], "Cricsheet"))
-            elif pid in stats_by_id:
-                p["attributes"].update(stats_import.ratings(stats_by_id[pid], p["attributes"]))
-                rated.append((p, before, played[pid], "stats"))
+            p["country"] = country
+            rate(p)
         # First 11 = a sensible default XI: batters, keeper, all-rounders, bowlers; then reserves.
         order = {"batter": 0, "keeper": 1, "all_rounder": 2, "bowler": 3}
         xi, reserves, seen = [], [], Counter()
@@ -406,8 +567,9 @@ def main():
         teams.append({"name": country, "short": short_code(country, codes, used_codes), "colour": colours[i],
                       "pitch": CONTINENT_PITCH.get(continent, "balanced"), "players": (xi + reserves)})
 
-    if rated:
+    if rated and not league:
         level_unrated_teams(teams, {p["id"] for p, *_ in rated})
+    if rated:
         sources = Counter(source for *_, source in rated)
         print(f"\nRated from data: {', '.join(f'{n} from {s}' for s, n in sources.items())} "
               f"(of {sum(len(t['players']) for t in teams)} players); the rest keep generated ratings")
@@ -435,20 +597,26 @@ def main():
         shutil.copyfile(args.out, backup)
         print(f"\nBacked up the old file to {backup}")
     credits = [cricsheet_import.CREDIT] if cs_by_id else []
-    args.out.write_text(dump({"credits": credits, "teams": teams}), encoding="utf-8")
+    rules = {k: league[k] for k in ["host_country", "overseas_in_xi", "overseas_in_squad"]} if league else {}
+    args.out.write_text(dump({"credits": credits, "league": rules, "teams": teams}), encoding="utf-8")
     print(f"Wrote {len(teams)} teams, {sum(len(t['players']) for t in teams)} players to {args.out}")
 
     if str(args.names_out):
         def pools(rows):
             return {"first": sorted({r["firstname"].strip() for r in rows if r["firstname"].strip()}),
                     "last": sorted({r["lastname"].strip() for r in rows if r["lastname"].strip()})}
-        everyone = pools([r for c in chosen for r in by_country[c]])
+        if league:  # academies are local
+            everyone = pools(by_country[league["host_country"]])
+            by_team = {t["name"]: everyone for t in teams}
+        else:
+            everyone = pools([r for c in chosen for r in by_country[c]])
+            by_team = {c: pools(by_country[c]) for c in chosen}
         args.names_out.write_text(json.dumps({
             "_comment": "Youth name pools from the dataset: per team under by_team, with first/last as the "
                         "fallback for any team not listed. Edit freely.",
             **everyone,
-            "by_team": {c: pools(by_country[c]) for c in chosen}}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-        print(f"Wrote youth name pools for {len(chosen)} teams to {args.names_out}")
+            "by_team": by_team}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(f"Wrote youth name pools for {len(by_team)} teams to {args.names_out}")
     print("Start a new career in the game to play with this data.")
     return 1 if problems else 0
 

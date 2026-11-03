@@ -193,6 +193,9 @@ func _build_check() -> void:
 	var problems := Selection.issues(team, s)
 	if problems.is_empty():
 		_check.add_child(UIKit.label("The XI is ready", 14, UIKit.POSITIVE))
+	if s.overseas_xi > 0:
+		_check.add_child(UIKit.label("Overseas (OS): %d of %d in the XI, %d of %d in the squad" % [s.overseas_count(team.players),
+			s.overseas_xi, s.overseas_count(team.squad), s.overseas_squad], 13, UIKit.TEXT_DIM))
 	for line in problems:
 		var serious: bool = not line.contains("tired")
 		_check.add_child(UIKit.label(("✕  " if serious else "!  ") + line, 13, UIKit.NEGATIVE if serious else UIKit.WARNING))
@@ -217,8 +220,9 @@ func _build_check() -> void:
 
 
 func _player_cells(h: HBoxContainer, p: CricketPlayer, s: Season) -> void:
-	var name_cell := _cell(p.name + ("  †" if p.is_keeper() else ""), 0)
-	name_cell.tooltip_text = "%s  ·  %s" % [str(CricketPlayer.Role.keys()[p.role]).capitalize(), p.style_name()]
+	var name_cell := _cell(s.name_tag(p), 0)
+	name_cell.tooltip_text = "%s  ·  %s  ·  %s" % [str(CricketPlayer.Role.keys()[p.role]).capitalize(), p.style_name(),
+		p.country if p.country != "" else "Nationality unknown"]
 	name_cell.mouse_filter = Control.MOUSE_FILTER_PASS
 	h.add_child(name_cell)
 	h.add_child(_cell("%d" % roundi(p.batting_rating()), 36, UIKit.attr_colour(p.batting_rating()), true))

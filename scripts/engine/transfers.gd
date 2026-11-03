@@ -11,7 +11,7 @@ extends RefCounted
 ## - Free agents (out of contract, no club) cost no fee: just agree their terms.
 ## - The window shuts halfway through the league; squads must stay between 14 and 18 players.
 
-const SQUAD_MAX := 18
+const SQUAD_MAX := 22
 const SQUAD_MIN := 14
 const OFFER_DAYS := 5
 const GATE_BASE := 50000
@@ -120,6 +120,8 @@ static func blockers(p: CricketPlayer, buyer: CricketTeam, fee: int, wage: int, 
 		return "The transfer window is closed"
 	if buyer.squad.size() >= SQUAD_MAX:
 		return "The squad is full (%d players)" % SQUAD_MAX
+	if not s.overseas_room(buyer.squad, p):
+		return "No overseas places left (%d per squad)" % s.overseas_squad
 	if fee > s.balance[buyer]:
 		return "Not enough money: the balance is %s" % money(s.balance[buyer])
 	var over := wage_bill(buyer, s) + wage - int(s.wage_budget[buyer])
@@ -185,7 +187,7 @@ static func make_ai_offers(s: Season, days: int) -> void:
 			continue
 		var v := value(p, s)
 		var fee := _round(v * (s.rng.randf_range(0.7, 1.0) if listed else s.rng.randf_range(0.9, 1.3)))
-		var buyers := s.teams.filter(func(t): return t != s.club and t.squad.size() < SQUAD_MAX and s.balance[t] >= fee)
+		var buyers := s.teams.filter(func(t): return t != s.club and t.squad.size() < SQUAD_MAX and s.balance[t] >= fee and s.overseas_room(t.squad, p))
 		if buyers.is_empty():
 			continue
 		var buyer: CricketTeam = buyers[s.rng.randi_range(0, buyers.size() - 1)]
@@ -209,7 +211,7 @@ static func accept_offer(o: Dictionary, s: Season) -> String:
 	if s.club.squad.size() <= SQUAD_MIN:
 		return "You can't go below %d players" % SQUAD_MIN
 	var buyer: CricketTeam = o.from
-	if buyer.squad.size() >= SQUAD_MAX or s.balance[buyer] < o.fee:
+	if buyer.squad.size() >= SQUAD_MAX or s.balance[buyer] < o.fee or not s.overseas_room(buyer.squad, p):
 		o.status = "withdrawn"
 		return "%s can no longer complete the deal" % buyer.name
 	o.status = "accepted"

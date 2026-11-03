@@ -15,6 +15,7 @@ const ATTRIBUTES := {
 
 var id := 0
 var name := ""
+var country := ""  # nationality; in a league with a host country, anyone else is overseas
 var age := 27
 var left_handed := false  # bats left-handed
 var left_arm := false  # bowls left-arm
@@ -27,6 +28,7 @@ static func from_dict(d: Dictionary) -> CricketPlayer:
 	var p := CricketPlayer.new()
 	p.id = int(d.get("id", 0))
 	p.name = str(d.get("name", "Unknown"))
+	p.country = str(d.get("country", ""))
 	p.age = int(d.get("age", 27))
 	p.left_handed = str(d.get("bats", "right")) == "left"
 	p.role = Role.get(str(d.get("role", "batter")).to_upper(), Role.BATTER)
@@ -41,7 +43,7 @@ static func from_dict(d: Dictionary) -> CricketPlayer:
 
 ## The inverse of from_dict, used by saves (attributes keep their fractional development).
 func to_dict() -> Dictionary:
-	return {"id": id, "name": name, "age": age, "bats": "left" if left_handed else "right",
+	return {"id": id, "name": name, "country": country, "age": age, "bats": "left" if left_handed else "right",
 		"bowls": "left" if left_arm else "right", "role": str(Role.keys()[role]).to_lower(),
 		"style": str(Style.keys()[style]).to_lower(), "attributes": attrs.duplicate()}
 

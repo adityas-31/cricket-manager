@@ -69,10 +69,11 @@ All player and team data lives in `data/teams.json`; nothing is hardcoded in the
 or edit it freely. The shape:
 
 ```json
-{"teams": [
+{"league": {"host_country": "India", "overseas_in_xi": 4, "overseas_in_squad": 8},
+ "teams": [
   {"name": "Northbridge Royals", "short": "NBR", "colour": "#e53935", "pitch": "balanced",
    "players": [
-     {"id": 101, "name": "Arjun Mehta", "age": 28, "role": "batter", "style": "medium",
+     {"id": 101, "name": "Arjun Mehta", "country": "India", "age": 28, "role": "batter", "style": "medium",
       "attributes": {"technique": 15, "timing": 15, "power": 11, "vs_spin": 13, "running": 13,
                      "accuracy": 5, "movement": 4, "speed": 6, "variation": 4,
                      "catching": 12, "fielding": 13, "keeping": 3,
@@ -83,7 +84,12 @@ or edit it freely. The shape:
 
 - **Team**: `name`, `short` (3 letters, defaults to the name's first three), `colour` (hex; the
   manager's club colour tints the whole UI), `pitch` (`balanced`, `flat`, `green` or `dusty`).
+- **League** (optional): with a `host_country`, players whose `country` is anything else are
+  overseas (marked "(OS)" in the game). A club can field at most `overseas_in_xi` of them and
+  hold `overseas_in_squad` (0 = no limit). Selection, injury cover, transfers and free-agent
+  signings all keep to the limits. Without a `league` block nobody is overseas.
 - **Player**: `id` must be unique across the whole file (saves refer to players by id).
+  `country` is their nationality (optional; academy youngsters take the host country's).
   `bats` and `bowls` are `left` or `right` (default right; left-arm spinners always bowl
   left-arm).
   `role` is `batter`, `bowler`, `all_rounder` or `keeper`; `style` is `pace`, `medium`,
@@ -122,15 +128,48 @@ py -3 tools/import_dataset.py "%USERPROFILE%\Downloads\cricket-players-2023.zip"
   player's role, and the better-known players in a squad get better numbers. Rate players
   from match stats with `--stats` (below), or set numbers by hand in the ratings spreadsheet.
 
+### A franchise league (`--league data/league.json`)
+
+```
+py -3 tools/import_dataset.py "%USERPROFILE%\Downloads\cricket-players-2023.zip" --cricsheet data/cricsheet --league data/league.json
+```
+
+This is how the current `teams.json` was built: ten fictional franchises in an IPL-style league
+instead of national sides. `data/league.json` sets the host country (India), where overseas
+players come from, the squad size (18), how many overseas players each club gets in the draft
+(6), the limits the game enforces (4 in the XI, 8 in the squad), and each club's name, code,
+colour and home pitch. Rename the clubs or change any of it, then rerun.
+
+- **Candidates**: the 360 best-known host-country players (by matches played, split by role)
+  and the 20 best-known from each overseas country, all rated the usual way (Cricsheet
+  first).
+- **Draft**: a snake draft by strength. Each club fills 2 keepers, 6 batters, 4 all-rounders
+  and 6 bowlers, with 12 local and 6 overseas players. Players rated from match data go before
+  ones with generated ratings, which sit on a different scale. The clubs come out within
+  about 0.1 of each other in best-XI strength. Players nobody takes are left out.
+- **Levelling**: a league of the world's best batters would score 200+ an innings, so
+  everyone's batting and bowling attributes are shifted by the same amount until the
+  league's average side matches the international sides the engine is calibrated on. Who is
+  better than whom doesn't change. First innings then average about 185-190, like the IPL.
+- Youth names come from the host country's players.
+
 ### Rating players from Cricsheet ball-by-ball data (`--cricsheet`, `tools/cricsheet_import.py`)
 
 ```
 py -3 tools/import_dataset.py "%USERPROFILE%\Downloads\cricket-players-2023.zip" --cricsheet data/cricsheet
 ```
 
-`data/cricsheet/` holds Cricsheet's men's `t20s_male_json.zip`, `odis_male_json.zip` and
-`tests_male_json.zip` (from https://cricsheet.org/downloads/) and the register's `names.csv`
-and `people.csv` (https://cricsheet.org/register/). Re-download them for newer matches.
+`data/cricsheet/` holds Cricsheet's men's `t20s_male_json.zip`, `odis_male_json.zip`,
+`tests_male_json.zip` and `ipl_male_json.zip` (from https://cricsheet.org/downloads/) and the
+register's `names.csv` and `people.csv` (https://cricsheet.org/register/). Re-download them
+for newer matches.
+
+- **IPL matches** count as their own format ("T20L"), judged against an IPL par (strike rate
+  150, economy 9.2) rather than an international one. A player's nationality comes from the
+  international sides they've played for in any year (composite sides like a World XI don't
+  count). Players never seen in internationals are taken to be Indian, unless their exact
+  name belongs to someone from another country. That catches Afghans like Rashid Khan,
+  since Cricsheet has no Afghanistan internationals.
 
 - **Every ball of every international since `--since`** (default 2022-01-01): about 3,300
   matches. Players are matched to the players dataset (which has the hands, styles and ages
@@ -224,13 +263,14 @@ their academies.
 
 ## The season (`season.gd`)
 
-- **Premier T20 League**: 8 teams, double round-robin (14 games each), a round every 3 days
+- **Premier T20 League**: 10 franchises, double round-robin (18 games each), a round every 3 days
   from Sat 4 Apr 2026. Win 2 points, tie 1; ties on points split by net run rate (an all-out
   side counts as facing its full 20 overs).
 - **Play-offs**: 1st v 4th and 2nd v 3rd, then a final; the higher seed hosts and goes through
   on a tie.
 - **Home pitch**: each team has one in `teams.json`; matches are played on the home side's.
-- **Squads**: 16 players per club; the XI is picked from them (`selection.gd`). AI clubs pick
+- **Squads**: 18 players per club, up to 8 of them overseas; the XI is picked from them,
+  with at most 4 overseas players (`selection.gd`). AI clubs pick
   their best fit XI before every match, which rotates tired players. Your XI is yours to pick
   on Tactics (or tick "Assistant picks the XI"); injured players in it are
   replaced at kick-off by the best reserve of the same kind, and the change goes in the news.
@@ -259,7 +299,7 @@ their academies.
   asking price is rejected, 80-99% gets a counter, the asking price is accepted (key
   players cost up to 2.2x value). Then the player names a wage (30% of value, +15% to move)
   and years (3 if 27 or under, 2 to 31, then 1); signing needs room in the balance and the
-  board's wage budget, and a squad under 18. AI clubs bid for your players (mostly listed
+  board's wage budget, a squad under 22, and an overseas place if the player needs one. AI clubs bid for your players (mostly listed
   ones); accept or reject within 5 days. Renew contracts on the player's terms. The window
   shuts halfway through the league. Money: home gates (£50k + £8k per place above bottom),
   £150k per play-off match, weekly wages.
@@ -289,8 +329,9 @@ their academies.
 ## Layout
 
 ```
-data/teams.json              Teams, home pitches and 16-man squads (attributes 1-20, like FM;
-                             the first 11 listed are the default XI)
+data/teams.json              League rules, teams, home pitches and squads (attributes 1-20,
+                             like FM; the first 11 listed are the default XI)
+data/league.json             The franchise league's clubs and overseas rules (for --league)
 tools/import_dataset.py      Builds teams.json/names.json from the cricket-players-2023 dataset
 tools/cricsheet_import.py    Cricsheet ball-by-ball data: aggregates, matches names, rates players
 tools/stats_import.py        Cleans per-innings stats, matches names, turns them into ratings

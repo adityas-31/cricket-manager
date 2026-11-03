@@ -130,7 +130,8 @@ func _process(_delta: float) -> bool:
 			match_screen._show_view(view)
 		print("%s: %s" % [season.date_text(), match_screen.fixture.result.text])
 		_app._on_continue()
-	assert(season.fixtures.filter(func(f): return not f.result.is_empty()).size() == 12, "3 rounds of 4 fixtures played")
+	var played := 3 * (season.teams.size() / 2)
+	assert(season.fixtures.filter(func(f): return not f.result.is_empty()).size() == played, "3 rounds played")
 	assert(_innings_breaks >= 3, "play paused at each innings break")
 	assert(not season.last_training.days.is_empty() and season.news.any(func(n): return n.title == "Training report"), "training ran")
 	_app.show_screen("training")
@@ -143,7 +144,7 @@ func _process(_delta: float) -> bool:
 	match_screen.new_match()
 	_finish(match_screen)
 	print("friendly: %s" % match_screen.engine.result_text)
-	assert(season.fixtures.filter(func(f): return not f.result.is_empty()).size() == 12, "friendly changed the season")
+	assert(season.fixtures.filter(func(f): return not f.result.is_empty()).size() == played, "friendly changed the season")
 
 	for id in ["home", "inbox", "squad", "fixtures", "competition", "finances"]:
 		_app.show_screen(id)

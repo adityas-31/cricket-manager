@@ -17,6 +17,9 @@ func _init() -> void:
 	var league_games := n * (n - 1)
 	_check(s.fixtures.size() == league_games, "%d league fixtures scheduled (got %d)" % [league_games, s.fixtures.size()])
 	_check(s.user_match_pending() or n % 2 == 1, "club plays on day one")
+	if s.host_country != "":
+		print("League: host %s, overseas %d in the XI, %d in the squad" % [s.host_country, s.overseas_xi, s.overseas_squad])
+		_check(s.teams.all(func(t): return s.overseas_count(t.players) <= s.overseas_xi), "opening XIs keep the overseas limit")
 	_test_transfers(s)
 
 	# Track who plays: injured players must never be picked, and the AI should rotate.
@@ -28,6 +31,8 @@ func _init() -> void:
 		var e: MatchEngine = s.start_match(f)
 		for t: CricketTeam in e.teams:
 			if t.players.size() != 11 or not t.players.any(func(p): return p.is_keeper()):
+				bad_xis += 1
+			if s.overseas_xi > 0 and s.overseas_count(t.players) > s.overseas_xi:
 				bad_xis += 1
 			for p in t.players:
 				used[p] = true
@@ -118,6 +123,8 @@ func _test_next_season(s: Season) -> void:
 	var youth := s.all_players().filter(func(p): return not ages.has(p))
 	_check(youth.size() >= 1 and youth.all(func(p): return p.age <= 19), "youth intake arrived")
 	_check(s.teams.all(func(t): return t.squad.size() >= 12 and t.squad.size() <= Transfers.SQUAD_MAX), "squads within limits")
+	_check(s.overseas_squad <= 0 or s.teams.all(func(t): return s.overseas_count(t.squad) <= s.overseas_squad), "overseas squad limits kept")
+	_check(s.all_players().filter(func(p): return not ages.has(p)).all(func(p): return not s.is_overseas(p)), "academy players are local")
 	_check(s.teams.all(func(t): return t.players.size() == 11), "every club has an XI")
 	_check(s.balance[s.club] > balance_before, "prize money paid")
 	var h: Dictionary = s.history[0]
