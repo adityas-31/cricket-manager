@@ -214,6 +214,7 @@ func _process(_delta: float) -> bool:
 	_app._screens["competition"]._view = "Stats"
 	_app._screens["competition"].on_shown()
 	_app._screens["squad"]._select(4)
+	_app._screens["squad"]._appoint(club.players[0])
 	_app._screens["squad"]._talk(club.squad[3], "Praise")
 	assert(season.talked.has(club.squad[3]), "private talk from the squad screen")
 	print("screens ok; %s are %s on %d pts; %d news items" % [club.name,

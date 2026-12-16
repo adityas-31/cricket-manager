@@ -787,8 +787,8 @@ func _add_impact(parent: Control) -> void:
 	parent.add_child(UIKit.label("IMPACT PLAYER", 11, UIKit.WARNING))
 	var pickers := []
 	for side in [["Off", outs, idea.get("out")], ["On", ons, idea.get("on")]]:
-		var names: Array = side[1].map(func(p): return "%s  (bat %d, bowl %d)" % [app.season.name_tag(p), roundi(p.batting_rating()), roundi(p.bowling_rating())])
-		var picker := _labelled_picker(side[0], names, maxi(side[1].find(side[2]), 0), func(_i): pass)
+		var names: Array = side[1].map(func(p): return "%s  %d / %d" % [p.surname() + (" (OS)" if app.season.is_overseas(p) else ""), roundi(p.batting_rating()), roundi(p.bowling_rating())])
+		var picker := _labelled_picker(side[0].to_upper() + " (BAT/BOWL)", names, maxi(side[1].find(side[2]), 0), func(_i): pass)
 		pickers.append(picker.get_child(1))
 		parent.add_child(picker)
 	var go := UIKit.small_button("Bring On", func(): _bring_on(outs[pickers[0].selected], ons[pickers[1].selected]), false, 0)

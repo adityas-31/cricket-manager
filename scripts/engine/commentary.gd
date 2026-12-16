@@ -6,14 +6,15 @@ const WIDE := ["wide, sprays it down the leg side", "wide, too far outside off",
 ## What kind of ball it was, said on some deliveries so the pattern shows.
 const BALL := {"Yorker": ["yorker, ", "right in the blockhole, "], "Full": ["pitched up, ", "full, "],
 	"Good length": ["on a length, "], "Short": ["short, ", "banged in short, "], "Wide line": ["wide of off stump, ", "dragged wide, "]}
-const DOT_TO := {"Yorker": ["dug out, no run", "jammed back to the bowler"], "Short": ["ducks under it", "fended off, no run"],
-	"Wide line": ["left alone outside off", "reaches and misses"], "Full": ["driven straight to the fielder", "defended back down the pitch"]}
-const DOT := ["defended back down the pitch", "beaten outside off!", "pushed to the fielder, no run", "left alone outside off", "dug out, no run", "tucked to the infield, no run"]
-const SINGLE := ["worked %s for a single", "dabbed %s, quick single", "pushed %s and they run one"]
-const TWO := ["placed %s, they come back for two", "two, driven %s and well run"]
+const DOT_TO := {"Yorker": ["dug out, no run", "jammed back to the bowler", "squeezed out, good ball"], "Short": ["ducks under it", "fended off, no run", "swings and misses", "sways out of the way"],
+	"Wide line": ["left alone outside off", "reaches and misses", "carved straight to the fielder"], "Full": ["driven straight to the fielder", "defended back down the pitch", "hits it hard, but picks out the man"]}
+const DOT := ["defended back down the pitch", "beaten outside off!", "pushed to the fielder, no run", "left alone outside off",
+	"tucked to the infield, no run", "straight bat, nothing doing", "pats it back", "looks for a gap and can't find one", "past the edge, so close!"]
+const SINGLE := ["worked %s for a single", "dabbed %s, quick single", "pushed %s and they run one", "eased %s for one", "knocked %s, rotates the strike", "drops it %s and calls early"]
+const TWO := ["placed %s, they come back for two", "two, driven %s and well run", "into space %s, hard running makes it two", "misfield %s and they steal a second"]
 const THREE := ["three, chased down %s just inside the rope"]
-const FOUR := ["FOUR! Cracked %s", "FOUR! Glorious timing, %s", "FOUR! Finds the gap %s"]
-const SIX := ["SIX! Launched %s", "SIX! That's huge, %s", "SIX! Clears the rope %s"]
+const FOUR := ["FOUR! Cracked %s", "FOUR! Glorious timing, %s", "FOUR! Finds the gap %s", "FOUR! Races away %s", "FOUR! No need to run, %s", "FOUR! Bisects the fielders %s", "FOUR! Punished %s"]
+const SIX := ["SIX! Launched %s", "SIX! That's huge, %s", "SIX! Clears the rope %s", "SIX! Into the crowd %s", "SIX! Right out of the middle, %s", "SIX! That's out of the ground, %s"]
 
 
 static func describe(e: Dictionary, rng: RandomNumberGenerator) -> String:
@@ -35,7 +36,36 @@ static func describe(e: Dictionary, rng: RandomNumberGenerator) -> String:
 		text = _runs_text(e, rng)
 	if e.extra == "nb":
 		text = "NO BALL! " + text + ". Free hit to come"
-	return lead + text + _review_text(e)
+	return lead + text + _review_text(e) + moment(e)
+
+
+## What the ball meant, when it meant something: milestones, hat-tricks, partnerships, the
+## chase coming down to the wire. "" for an ordinary ball.
+static func moment(e: Dictionary) -> String:
+	var out := ""
+	var b: Dictionary = e.get("batter_after", {})
+	if not b.is_empty() and e.wicket.is_empty():
+		var before: int = b.runs - e.runs
+		if before < 100 and b.runs >= 100:
+			out += " A HUNDRED for %s, off %d balls!" % [e.batter.surname(), b.balls]
+		elif before < 50 and b.runs >= 50:
+			out += " Fifty for %s, off %d balls." % [e.batter.surname(), b.balls]
+	var w: Dictionary = e.get("bowler_after", {})
+	if not e.wicket.is_empty() and e.wicket.kind != "run out" and not w.is_empty():
+		if e.get("in_a_row", 0) == 3:
+			out += " It's a HAT-TRICK for %s!" % e.bowler.surname()
+		elif e.get("in_a_row", 0) == 2:
+			out += " Two in two: %s is on a hat-trick." % e.bowler.surname()
+		elif w.wickets == 5:
+			out += " Five wickets for %s!" % e.bowler.surname()
+	var stand: int = e.get("stand", 0)
+	if e.wicket.is_empty() and stand >= 50 and stand / 50 > (stand - e.runs) / 50:
+		out += " That brings up the %d partnership." % (stand / 50 * 50)
+	var need: int = e.get("need", 0)
+	var left: int = e.get("balls_left", 99)
+	if need > 0 and left > 0 and left <= 12 and need <= left * 3 and (left <= 6 or left == 12):
+		out += " %d needed off %d." % [need, left]
+	return out
 
 
 ## The umpire's call and, if there was one, the review.

@@ -66,6 +66,7 @@ func _show_history() -> void:
 		{"title": "Your finish", "width": 170}, {"title": "Player of the season", "width": 0},
 		{"title": "Most runs", "width": 0}, {"title": "Most wickets", "width": 0}, {"title": "Young player", "width": 0},
 	], rows))
+	_show_team_of_season(seasons[0])
 
 
 func _show_table() -> void:
@@ -105,6 +106,18 @@ func _show_table() -> void:
 			var result: String = f.result.text if not f.result.is_empty() else s.date_text(f.day)
 			UIKit.content(p).add_child(UIKit.stat_row("%s:  %s v %s" % [f.stage, f.home.name, f.away.name], result))
 		_body.add_child(p)
+
+
+func _show_team_of_season(h: Dictionary) -> void:
+	if h.get("team", []).is_empty():
+		return
+	var c := UIKit.card("Team of the Season %d" % int(h.year))
+	_body.add_child(c)
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 26)
+	UIKit.content(c).add_child(flow)
+	for i in h.team.size():
+		flow.add_child(UIKit.label("%d. %s" % [i + 1, h.team[i]], 14))
 
 
 func _show_records() -> void:

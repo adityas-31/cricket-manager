@@ -99,6 +99,7 @@ var board := {}  # {expected, confidence, warned}, see Board
 var jobs: Array = []  # clubs offering work while phase is "jobs" (the manager was sacked)
 var morale := {}  # the club's players -> 0-100 (see Morale)
 var missed := {}  # the club's players -> matches in a row they were fit for and left out of
+var captain: CricketPlayer = null  # the club's captain, see Morale.leadership
 var promises := {}  # CricketPlayer -> {played, left}: games promised
 var talked := {}  # CricketPlayer -> the day of the last private talk
 var match_prep := 0  # Match prep sessions since the club's last match (Training.MAX_PREP at most)
@@ -750,6 +751,7 @@ func take_job(t: CricketTeam) -> void:
 	offers = []
 	ledger = []
 	scouting = []
+	captain = null
 	Staff.setup(self)
 	Board.setup(self)
 	add_news("Welcome to %s" % t.name, "The board expects you to finish %s or better." % ordinal(board.expected))
@@ -835,6 +837,7 @@ func _season_summary(standings: Array) -> Dictionary:
 	var runs := leaders("runs", 1)
 	var wickets := leaders("wickets", 1)
 	return {
+		"team": _team_of_season(regulars),
 		"year": year,
 		"champion": champion.name,
 		"runner_up": standings[1].name if standings.size() > 1 else "",
@@ -845,6 +848,17 @@ func _season_summary(standings: Array) -> Dictionary:
 		"top_wickets": "%s, %d" % [_who(wickets[0]), stats[wickets[0]].wickets] if not wickets.is_empty() else "-",
 		"young_player": "%s, %.2f" % [_who(young[0]), average_rating(young[0])] if not young.is_empty() else "-",
 	}
+
+
+## The season's best eleven by average rating: a keeper, five bowlers and the best of the
+## rest, within the overseas limit.
+func _team_of_season(regulars: Array) -> Array:
+	var xi := []
+	Selection._take(xi, regulars.filter(func(p): return p.is_keeper()), 1, self)
+	Selection._take(xi, regulars.filter(func(p): return Selection.is_bowling_option(p)), 5, self)
+	Selection._take(xi, regulars, CricketTeam.XI_SIZE - xi.size(), self)
+	xi.sort_custom(func(a, b): return a.batting_rating() > b.batting_rating())
+	return xi.map(func(p): return _who(p))
 
 
 func _who(p: CricketPlayer) -> String:
@@ -1016,6 +1030,8 @@ func _remove_player(p: CricketPlayer) -> void:
 	listed.erase(p)
 	training_focus.erase(p)
 	knowledge.erase(p)
+	if captain == p:
+		captain = null
 	for d in [morale, missed, promises, talked]:
 		d.erase(p)
 	scouting = scouting.filter(func(t): return t.get("player") != p)

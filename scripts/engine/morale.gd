@@ -82,6 +82,30 @@ static func expects_to_play(s: Season, p: CricketPlayer) -> bool:
 	return better.size() < CricketTeam.XI_SIZE
 
 
+## How good a captain someone makes, 1-20: composure first, then nous and standing in the side.
+static func leadership(p: CricketPlayer) -> float:
+	return clampf(p.a("composure") * 0.55 + p.a("concentration") * 0.25 + clampf((p.age - 20) * 0.5, 0.0, 6.0) * 0.67, 1.0, 20.0)
+
+
+## What the captain adds to team talks while they're in the XI: 1 without one.
+static func captain_factor(s: Season) -> float:
+	if s.captain == null or not s.captain in s.club.players:
+		return 1.0
+	return 1.0 + (leadership(s.captain) - 8.0) * 0.05
+
+
+## Makes someone captain. Taking the job off a player hurts.
+static func appoint(s: Season, p: CricketPlayer) -> void:
+	if s.captain == p:
+		return
+	if s.captain != null and s.captain in s.club.squad:
+		change(s, s.captain, -12.0)
+	s.captain = p
+	change(s, p, 8.0)
+	s.add_news("%s is captain" % p.name, "Team talks go further with a good captain in the side.")
+	GameLog.event("captain", {"player": p.name, "leadership": roundi(leadership(p))})
+
+
 ## Why a player feels the way they do, for their profile.
 static func reason(s: Season, p: CricketPlayer) -> String:
 	if s.promises.has(p):
@@ -204,6 +228,8 @@ static func team_talk(s: Season, e: MatchEngine, stage: String, tone: String, ed
 	var least := INF
 	for p: CricketPlayer in s.club.players:
 		var v := _reaction(p, tone, edge)
+		if v > 0.0:
+			v *= captain_factor(s)
 		total += v
 		if v > most:
 			most = v

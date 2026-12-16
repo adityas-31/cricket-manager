@@ -20,6 +20,7 @@ func _init() -> void:
 	_test_messages(teams)
 	_test_tendencies(teams)
 	_test_conditions(teams)
+	_test_commentary(teams)
 	print("FAILURES: %d" % _failures if _failures else "ALL CHECKS PASSED")
 	quit(1 if _failures else 0)
 
@@ -70,6 +71,24 @@ func _test_reviews(teams: Array) -> void:
 			_check(inn.reviews.values().all(func(r): return r >= 0), "reviews never go negative")
 	print("Reviews in 60 matches: %d, overturned %d" % [reviews, overturned])
 	_check(reviews > 0 and overturned > 0, "reviews happen and some succeed")
+
+
+## The commentary notices milestones, and a hat-trick is three balls in a row.
+func _test_commentary(teams: Array) -> void:
+	var seen := {}
+	var lines := {}
+	for seed in 120:
+		var e := MatchEngine.new(teams[seed % 2], teams[(seed + 1) % 2], MatchFormat.t20(), "flat", 7000 + seed)
+		while not e.finished:
+			var ev := e.bowl_ball()
+			lines[ev.commentary.get_slice(", ", 1)] = true
+			for word in ["Fifty for", "A HUNDRED", "on a hat-trick", "HAT-TRICK", "partnership", "needed off"]:
+				if ev.commentary.contains(word):
+					seen[word] = seen.get(word, 0) + 1
+	_check(seen.get("Fifty for", 0) > 100 and seen.get("A HUNDRED", 0) > 0 and seen.get("partnership", 0) > 100, "milestones called")
+	_check(seen.get("HAT-TRICK", 0) < seen.get("on a hat-trick", 0) / 3, "hat-tricks are rare (%s)" % [seen])
+	_check(seen.get("needed off", 0) > 0, "close finishes get counted down")
+	print("Commentary: %s, %d different lines" % [seen, lines.size()])
 
 
 ## Dew helps the side batting second, the toss can be called again before a ball is bowled, and

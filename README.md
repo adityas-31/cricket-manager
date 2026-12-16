@@ -313,6 +313,8 @@ their academies.
   criticise, explain, or promise games (play 2 of the next 3, or pay for it). Team talks come
   before a match, at the break and after it; what works depends on how the match stands and on
   your players' composure and aggression.
+- **Captain**: appoint one from the Squad screen. Composed, experienced players lead best; with
+  one in the XI, team talks that work, work better. Taking the job away hurts.
 - **Staff** (`staff.gd`, Staff screen): coaches for batting, bowling, fielding and fitness, a
   physio, a chief scout and an assistant, each rated 1-20 and paid yearly. They scale training
   gains, recovery, injuries and scouting, and a good assistant suggests team talks.

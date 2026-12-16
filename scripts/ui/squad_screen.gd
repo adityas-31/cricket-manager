@@ -154,6 +154,21 @@ func _add_morale(p: CricketPlayer) -> void:
 		b.tooltip_text = why if why != "" else Morale.PRIVATE[what]
 		row.add_child(b)
 	_profile.add_child(row)
+	var lead := HBoxContainer.new()
+	var leader := UIKit.label("Leadership %d%s" % [roundi(Morale.leadership(p)), "  ·  Captain" if s.captain == p else ""], 13, UIKit.TEXT_DIM)
+	leader.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lead.add_child(leader)
+	if s.captain != p:
+		var make := UIKit.small_button("Make Captain", _appoint.bind(p), false, 110)
+		make.tooltip_text = "A good captain in the XI makes team talks work better. The old captain won't be happy."
+		lead.add_child(make)
+	_profile.add_child(lead)
+
+
+func _appoint(p: CricketPlayer) -> void:
+	Morale.appoint(app.season, p)
+	app.season.save()
+	_rebuild()
 
 
 func _talk(p: CricketPlayer, what: String) -> void:

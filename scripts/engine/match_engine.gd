@@ -62,6 +62,7 @@ var impact_subs := {}
 var can_field := func(_xi: Array, _p: CricketPlayer) -> bool: return true
 ## AI captains send messages too (off in tests that measure one message at a time).
 var ai_messages := true
+var _in_a_row := {}  # CricketPlayer -> wickets with successive balls
 var _sent: Array = []  # lines from messages AI sides sent before this ball
 ## For scouting: where each batter scored (CricketPlayer -> {Fields zone: runs}) and in
 ## which phases each bowler bowled (CricketPlayer -> {phase: overs}). Super overs excluded.
@@ -402,6 +403,7 @@ func _apply(r: Dictionary, meta: Dictionary) -> Dictionary:
 	var event := r.duplicate()
 	event.merge(meta)
 	event.merge(inn.record(r))
+	_add_context(event, inn, meta)
 	event.commentary = Commentary.describe(event, rng)
 	MatchDynamics.after_ball(self, inn, event)
 	if not inn.super_over and r.extra != "wd" and r.runs > 0 and r.distance > 0.0:
@@ -433,6 +435,26 @@ func _apply(r: Dictionary, meta: Dictionary) -> Dictionary:
 	event.match_complete = finished
 	event.score = inn.score_text()
 	return event
+
+
+## What Commentary needs to know about where the ball leaves things.
+func _add_context(event: Dictionary, inn: Innings, meta: Dictionary) -> void:
+	for b in inn.batters:
+		if b.player == meta.batter:
+			event.batter_after = b
+	for b in inn.bowlers:
+		if b.player == meta.bowler:
+			event.bowler_after = b
+	if event.extra == "":
+		if not event.wicket.is_empty() and event.wicket.kind != "run out":
+			_in_a_row[meta.bowler] = _in_a_row.get(meta.bowler, 0) + 1
+		else:
+			_in_a_row[meta.bowler] = 0
+	event.in_a_row = _in_a_row.get(meta.bowler, 0)
+	event.stand = inn.partnership().runs
+	if inn.target > 0:
+		event.need = inn.runs_needed()
+		event.balls_left = inn.balls_left(format)
 
 
 ## After an innings: the chase, a super over if the scores are level, or the result.

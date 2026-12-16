@@ -192,6 +192,7 @@ func _test_next_season(s: Season) -> void:
 	_check(s.history.size() == 1, "season recorded in history")
 	var veteran: CricketPlayer = s.club.squad.filter(func(p): return not p.career.is_empty())[0]
 	_check(veteran.career[0].year == first_year and veteran.career[0].apps > 0, "career figures kept (%s)" % [veteran.career[0]])
+	_check(s.history[0].team.size() == 11, "team of the season picked")
 	_check(s.records.size() == Records.TITLES.size(), "records set (%s)" % ", ".join(s.records.keys().map(func(k): return s.records[k].text)))
 	print("Records: ", s.records.values().map(func(r): return r.text))
 	var survivors := ages.keys().filter(func(p): return p in s.all_players())
@@ -340,6 +341,9 @@ func _test_morale(s: Season) -> void:
 	for i in 4:  # four defeats without either of them
 		Morale.after_match(s, e, {}, s.opponent(s.user_fixture_today()))
 	_check(not s.promises.has(star) and s.news.any(func(n): return n.title == "Promise broken"), "a broken promise is noticed")
+	var calm: CricketPlayer = club.players.reduce(func(a, b): return a if Morale.leadership(a) >= Morale.leadership(b) else b)
+	Morale.appoint(s, calm)
+	_check(Morale.captain_factor(s) > 1.0, "a good captain helps team talks (%.2f)" % Morale.captain_factor(s))
 	_check(Morale.of(s, star) < Morale.of(s, kid) - 15.0, "the star minds more (%d v %d)" % [Morale.of(s, star), Morale.of(s, kid)])
 	_check(Transfers.wage_demand(star, s) > Transfers.wage_demand(star, s, true) / 1.15, "unhappy players cost more to keep")
 	var before := func(): return club.players.reduce(func(a, p): return a + e.states[p].confidence, 0.0)
