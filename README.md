@@ -56,8 +56,9 @@ slider runs faster to the right). Play stops at the innings break until you pres
 Innings**; **Edit Tactics** there opens Tactics for the batting order, roles and bowling plan
 (the XI is locked once a match starts), and Continue there reads **Back to Match**. When the match ends the Report tab opens (result, key performances, ratings, league
 position, next match, the squad's condition and injuries); **Done** plays the day's other
-fixtures, runs training up to the next match day and goes back to Home. Start a career with
-another club from Home.
+fixtures, runs training up to the next match day and goes back to Home. The game opens on a
+start screen, where you can keep several careers and start one with any club; Menu goes back
+to it.
 
 Command-line extras go after `--`: `--squad`, `--tactics`, `--training`, `--fixtures`, `--competition` or
 `--match` opens that screen, `--demo` auto-plays Match Day fast, and `--save=user://x.json`
@@ -152,7 +153,7 @@ colour and home pitch. Rename the clubs or change any of it, then rerun.
 - **Levelling**: a league of the world's best batters would score 200+ an innings, so
   everyone's batting and bowling attributes are shifted by the same amount until the
   league's average side matches the international sides the engine is calibrated on. Who is
-  better than whom doesn't change. First innings then average about 185-190, like the IPL.
+  better than whom doesn't change. First innings then average about 180, with a spread like a real T20 league's.
 - Youth names come from the host country's players.
 
 ### Rating players from Cricsheet ball-by-ball data (`--cricsheet`, `tools/cricsheet_import.py`)
@@ -293,6 +294,11 @@ their academies.
   (below 5) aren't trained. Skill sessions carry a small injury risk (up to 0.15% a session,
   more when tired). Each Match prep session (two count) adds 3 to the XI's starting
   confidence. A training report goes to the Inbox after each block. Other clubs just rest.
+- **The board** (`board.gd`): it expects a finish in line with your squad's strength. Results
+  move its confidence, the final table most of all; below 25 at the end of the season you're
+  sacked and choose from three clubs near the bottom.
+- **Records** (`records.gd`): all-time league records under Competition > Records, and every
+  player's figures year by year in their profile.
 - **Morale** (`morale.gd`, Squad screen): each of your players is happy or not, 0-100. Winning
   and playing well help; losing, poor games and being left out hurt, most of all anyone good
   enough to expect a place. It sets part of their starting confidence, how well they train and
@@ -367,7 +373,7 @@ their academies.
   - *You* bid one step at a time, or set a maximum and let it bid for you, and Pass (or
     Continue) to drop out of a lot. Sim Rest passes on everything left. Nobody bids: unsold,
     still a free agent. The auction saves as it goes; quitting mid-lot restarts that lot.
-- **Saving**: autosaves to `user://career.json` (on Windows,
+- **Saving**: autosaves each career to its own file in `user://careers/` (on Windows,
   `%APPDATA%\Godot\app_userdata\Cricket Manager\`) after every match and every Continue.
   Saves are self-contained: every player (with their current age and attributes), every
   club, free agents, the calendar, results, stats, form, condition, injuries, the XI,
@@ -394,6 +400,8 @@ scripts/engine/              Simulation, no UI code
   transfers.gd               Values, wages, bids, AI offers, renewals, starting finances
   auction.gd                 The auction between seasons: pool, lots, purses, AI bidding
   tendencies.gd              Batters' areas, strengths and weaknesses; bowlers' mixes
+  board.gd                   What the board expects, its confidence, sackings
+  records.gd                 League records and players' year-by-year figures
   morale.gd                  Happiness, private talks, promises, team talks
   staff.gd                   Backroom staff, their effects and the staff market
   scouting.gd                What the club knows about each player; scouts and reports
@@ -417,6 +425,7 @@ scripts/sound.gd             Match sounds, synthesised at start-up (no audio fil
 scripts/game_log.gd          Local play log (JSON lines) and error capture
 scripts/ui/                  FM24-style interface
   ui_kit.gd                  Palette, theme, cards, tables, meters, attribute colours
+  menu.gd                    Start screen: saved careers, new career, made-up names
   app.gd                     Shell: top bar, sidebar navigation, Continue
   home_screen.gd             Next match, last result, table, news, new career
   inbox_screen.gd            All news
@@ -441,6 +450,7 @@ tests/
   season_test.gd             Plays two seasons; checks table, play-offs, transfers, the
                              rollover between them, and save/load
   engine_test.gd             Super overs, DRS, manager choices, fields, handedness matchups
+  spread.gd                  Are scores spread like real T20? Collapses, big totals, chases
   long_run.gd                Eight seasons with auctions: is the league's talent steady?
   screenshots.gd             Saves a picture of every screen (needs a display)
   ui_smoke.gd                Plays fixtures through Continue (Tactics, Start Match, innings
@@ -467,6 +477,9 @@ bowled, lbw, stumped and run out.
   right-hander) and left-arm pace angling across a right-hander help the bowler; spin turning
   into the bat helps the batter; a left-right partnership disrupts the bowler's line. The 2D
   view mirrors the field for left-handers.
+- **The toss and conditions**: win the toss and you choose, right up to the first ball. Dew
+  (forecast on Home and Tactics) makes the ball hard to grip for whoever bowls second. About 7%
+  of league matches are cut to 10, 12 or 15 overs by rain.
 - **Fields** (`fields.gd`): presets (Attacking, Balanced, Middle overs, Defensive, Off-side,
   Leg-side, Death) or your own, set from Match Day's Instructions card or by clicking a fielder on the
   2D view and then where they should stand. The real 30-yard circle and restrictions (2 out in

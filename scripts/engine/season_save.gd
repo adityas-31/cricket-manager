@@ -62,6 +62,7 @@ static func to_dict(s: Season) -> Dictionary:
 	for p: CricketPlayer in s.club.squad:
 		data.morale[str(p.id)] = {"morale": Morale.of(s, p), "missed": s.missed.get(p, 0), "talked": s.talked.get(p, -99),
 			"promise": s.promises.get(p, {})}
+	data.records = s.records
 	data.board = s.board
 	data.jobs = s.jobs.map(func(t): return s.teams.find(t))
 	data.phase = s.phase
@@ -230,6 +231,7 @@ static func load_from(path: String) -> Season:
 	s.history = data.history
 	s.credits = data.get("credits", [])
 	s._set_league(data.get("league", {}))
+	s.records = data.get("records", {})
 	for i in data.get("jobs", []):
 		s.jobs.append(s.teams[int(i)])
 	if data.has("board"):

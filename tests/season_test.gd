@@ -159,6 +159,9 @@ func _test_auction(s: Season) -> void:
 
 ## Bad seasons cost you the job, and a new club starts you afresh.
 func _test_sacking() -> void:
+	var real := Season.new_career(0).all_players().map(func(p): return p.name)
+	var made_up := Season.new_career(0, true).all_players().map(func(p): return p.name)
+	_check(made_up.size() == real.size() and made_up.all(func(n): return not n in real), "made-up names, nobody real")
 	var s := Season.new_career(2)
 	var old := s.club
 	s.board.expected = 1
@@ -181,9 +184,14 @@ func _test_next_season(s: Season) -> void:
 		ages[p] = p.age
 	var first_year := s.year
 	var balance_before: float = s.balance[s.club]
+	s.board.confidence = 100.0  # sackings have their own test
 	_check(s.start_next_season(), "next season starts")
 	_check(s.year == first_year + 1 and s.day == 0 and not s.is_over() and not s.fixtures.is_empty(), "calendar rolled over")
 	_check(s.history.size() == 1, "season recorded in history")
+	var veteran: CricketPlayer = s.club.squad.filter(func(p): return not p.career.is_empty())[0]
+	_check(veteran.career[0].year == first_year and veteran.career[0].apps > 0, "career figures kept (%s)" % [veteran.career[0]])
+	_check(s.records.size() == Records.TITLES.size(), "records set (%s)" % ", ".join(s.records.keys().map(func(k): return s.records[k].text)))
+	print("Records: ", s.records.values().map(func(r): return r.text))
 	var survivors := ages.keys().filter(func(p): return p in s.all_players())
 	_check(survivors.all(func(p): return p.age == ages[p] + 1), "everyone aged a year")
 	var fresh := s.all_players().filter(func(p): return not ages.has(p))

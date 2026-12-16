@@ -91,6 +91,7 @@ var phases := {}  # CricketPlayer -> {phase: overs bowled} this season
 var staff := {}  # the club's backroom staff: role -> member (see Staff)
 var staff_market: Array = []  # staff looking for work
 var next_staff_id := 0
+var records := {}  # all-time league records: key -> {value, text} (see Records)
 var board := {}  # {expected, confidence, warned}, see Board
 var jobs: Array = []  # clubs offering work while phase is "jobs" (the manager was sacked)
 var morale := {}  # the club's players -> 0-100 (see Morale)
@@ -107,11 +108,14 @@ func _init() -> void:
 	rng.randomize()
 
 
-static func new_career(club_index: int) -> Season:
+## made_up: the same players under invented names.
+static func new_career(club_index: int, made_up := false) -> Season:
 	var s := Season.new()
 	s.teams = CricketTeam.load_all(TEAMS_PATH)
 	s.credits = CricketTeam.load_credits(TEAMS_PATH)
 	s._set_league(CricketTeam.load_league(TEAMS_PATH))
+	if made_up:
+		s._rename_players()
 	s.club = s.teams[clampi(club_index, 0, s.teams.size() - 1)]
 	s._init_players()
 	Scouting.setup(s)
@@ -130,13 +134,31 @@ static func new_career(club_index: int) -> Season:
 	return s
 
 
+## Invented names for everyone, mixed from the name lists of each player's own country.
+func _rename_players() -> void:
+	var names := Development.load_names()
+	var used := {}
+	for p: CricketPlayer in all_players():
+		used[p.name] = true  # never land on a real player
+	for p: CricketPlayer in all_players():
+		var pool: Dictionary = names.get("by_country", {}).get(p.country, names)
+		if pool.get("first", []).is_empty() or pool.get("last", []).is_empty():
+			continue
+		var name := p.name
+		while used.has(name):
+			name = "%s %s" % [pool.first[rng.randi_range(0, pool.first.size() - 1)], pool.last[rng.randi_range(0, pool.last.size() - 1)]]
+		used[name] = true
+		p.name = name
+
+
 ## Loads the saved career, or starts a new one with the first team if there is none.
 static func load_or_new() -> Season:
 	if FileAccess.file_exists(save_path):
 		var loaded := load_from(save_path)
 		if loaded:
 			return loaded
-		push_warning("Save at %s is incompatible; starting a new career" % save_path)
+		push_warning("Save at %s can't be read; kept as .old, starting a new career" % save_path)
+		DirAccess.rename_absolute(ProjectSettings.globalize_path(save_path), ProjectSettings.globalize_path(save_path + ".old"))
 	var s := new_career(0)
 	s.save()
 	return s
@@ -361,6 +383,7 @@ func record(f: Dictionary, e: MatchEngine) -> void:
 	Scouting.after_match(self, e)
 	Morale.after_match(self, e, ratings, winner)
 	Board.after_match(self, f, winner)
+	Records.after_match(self, f, e)
 	_gate_receipts(f)
 	if involves(f, club):
 		_report(f)
@@ -667,6 +690,7 @@ func start_next_season() -> bool:
 	if not is_over():
 		return false
 	var standings := final_standings()
+	Records.end_season(self)
 	_award_prizes(standings)
 	_settle_accounts()
 	var summary := _season_summary(standings)

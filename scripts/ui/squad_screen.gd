@@ -129,6 +129,11 @@ func _show_profile(p: CricketPlayer) -> void:
 	if s.is_injured(p):
 		season.add_child(UIKit.label("Injured: fit again in %d days" % s.injury_days(p), 13, UIKit.NEGATIVE))
 	_profile.add_child(season)
+	if not p.career.is_empty():
+		_profile.add_child(UIKit.label("CAREER", 11, UIKit.TEXT_DIM))
+		_profile.add_child(UIKit.table([{"title": "Year", "width": 40}, {"title": "Club", "width": 0}, {"title": "M", "width": 24, "align": "right"},
+			{"title": "Runs", "width": 42, "align": "right"}, {"title": "SR", "width": 34, "align": "right"},
+			{"title": "Wkts", "width": 36, "align": "right"}, {"title": "Econ", "width": 42, "align": "right"}], Records.career_rows(p)))
 
 
 ## How they feel and why, with a private word (Morale.PRIVATE).

@@ -10,7 +10,7 @@ var _failures := 0
 
 
 func _init() -> void:
-	var teams := CricketTeam.load_all("res://data/teams.json")
+	var teams: Array = Season.new_career(0).teams  # real selections, not the first eleven listed
 	_test_super_overs(teams)
 	_test_reviews(teams)
 	_test_manager_choices(teams)
@@ -176,7 +176,7 @@ func _test_messages(teams: Array) -> void:
 ## Average first-innings runs and wickets when one side ("bat" or "bowl") sends the message
 ## whenever it can (or nothing, for "").
 func _innings_with(message: String, side: String) -> Dictionary:
-	var teams := CricketTeam.load_all("res://data/teams.json")
+	var teams: Array = Season.new_career(0).teams  # real selections, not the first eleven listed
 	var runs := 0.0
 	var wickets := 0.0
 	for seed in 300:

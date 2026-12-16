@@ -1,6 +1,6 @@
 extends SceneTree
 ## Simulates many matches headlessly and prints averages to calibrate DeliveryModel against
-## real cricket (T20 first innings ~160-175, ~6-7 wickets, ~35-40% dots, ~13-16 boundaries).
+## real cricket (a T20 league first innings ~180-190, ~6-7 wickets, ~33-38% dots, ~22 boundaries).
 ##
 ## Run: godot --headless --path . --script res://tests/sim_stats.gd
 
@@ -8,7 +8,9 @@ const MATCHES := 400
 
 
 func _init() -> void:
-	var teams := CricketTeam.load_all("res://data/teams.json")
+	# Real selections: the first eleven in a squad file are mostly batters, which flatters scoring.
+	var season := Season.new_career(0)
+	var teams: Array = season.teams
 	for fmt: MatchFormat in [MatchFormat.t20(), MatchFormat.odi()]:
 		print("\n== %s, %d matches ==" % [fmt.name, MATCHES])
 		var by_pitch := {}

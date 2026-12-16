@@ -46,6 +46,8 @@ var _help: Button
 var _guide_dialog: AcceptDialog
 var _guide_text: Label
 var _options: AcceptDialog
+var _leave_dialog: ConfirmationDialog
+var _leaving := false
 var _note_dialog: ConfirmationDialog
 var _note_text: TextEdit
 
@@ -169,11 +171,15 @@ func take_job(t: CricketTeam) -> void:
 	get_tree().reload_current_scene()
 
 
-## Starts a new career with the given club, replacing the saved one.
-func new_career(club_index: int) -> void:
-	GameLog.event("new_career", {"club": teams[club_index].name})
-	Season.new_career(club_index).save()
-	get_tree().reload_current_scene()
+## Back to the start screen. The career saves itself after every match and every Continue; a
+## match in progress starts again, so this asks first.
+func to_menu() -> void:
+	if match_in_progress() and not _leaving:
+		_leaving = true
+		_leave_dialog.popup_centered()
+		return
+	season.save()
+	get_tree().change_scene_to_file("res://scenes/menu.tscn")
 
 
 func _build() -> void:
@@ -242,6 +248,7 @@ func _build_top_bar() -> Control:
 	_continue.pressed.connect(_on_continue)
 	_help = _bar_button("Help", "What this screen is for", open_guide)
 	h.add_child(_help)
+	h.add_child(_bar_button("Menu", "Save and go to the start screen", to_menu))
 	h.add_child(_bar_button("Options", "Sound and guides", func(): _options.popup_centered()))
 	var note := Button.new()
 	note.text = "Note (F8)"
@@ -310,6 +317,13 @@ func _build_options() -> void:
 	v.add_child(_bar_button("Show every guide again", "Each screen will explain itself the next time you open it", Settings.reset_guides))
 	_options.add_child(v)
 	add_child(_options)
+	_leave_dialog = ConfirmationDialog.new()
+	_leave_dialog.title = "Leave the match?"
+	_leave_dialog.dialog_text = "This match isn't finished. It will start again from the toss next time."
+	_leave_dialog.ok_button_text = "Leave"
+	_leave_dialog.confirmed.connect(to_menu)
+	_leave_dialog.canceled.connect(func(): _leaving = false)
+	add_child(_leave_dialog)
 
 
 func _set_volume(v: float) -> void:

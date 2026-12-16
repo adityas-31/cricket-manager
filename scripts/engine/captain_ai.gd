@@ -53,6 +53,10 @@ static func intent(inn: Innings, fmt: MatchFormat, batter_entry: Dictionary) -> 
 		var balls_left := maxi(inn.balls_left(fmt), 1)
 		var required := inn.runs_needed() * 6.0 / balls_left
 		i += clampf((required - fmt.par_rate) * 0.1, -0.6, 0.6)
+	# Rebuild when wickets have gone faster than the innings can afford.
+	var spare := inn.wickets - (1.5 + 7.0 * inn.legal_balls / inn.max_balls)
+	if spare > 0.0 and not inn.super_over:
+		i -= minf(spare * 0.2, 0.7)
 	return clampf(i, -1.0, 1.0)
 
 

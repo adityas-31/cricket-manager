@@ -11,7 +11,6 @@ var _last: VBoxContainer
 var _table: VBoxContainer
 var _news: VBoxContainer
 var _career: VBoxContainer
-var _confirming := false
 
 
 func title() -> String:
@@ -31,11 +30,10 @@ func _ready() -> void:
 	_table = _add_card(middle, "League Table", true)
 	var right := _column(300)
 	_news = _add_card(right, "News", true)
-	_career = _add_card(right, "Career")
+	_career = _add_card(right, "Data")
 
 
 func on_shown() -> void:
-	_confirming = false
 	_fill_next()
 	_fill_last()
 	_fill_table()
@@ -179,29 +177,8 @@ func _fill_news() -> void:
 
 func _fill_career() -> void:
 	UIKit.clear(_career)
-	_career.add_child(UIKit.label("Start again with any club. This replaces your saved career.", 12, UIKit.TEXT_DIM))
 	for credit in app.season.credits:
 		_career.add_child(UIKit.wrapped(str(credit), 11))
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 8)
-	var pick := OptionButton.new()
-	pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pick.clip_text = true
-	pick.custom_minimum_size.x = 120
-	for t: CricketTeam in app.teams:
-		pick.add_item(t.name)
-	pick.selected = app.teams.find(app.club)
-	h.add_child(pick)
-	var start := Button.new()
-	start.text = "New Career"
-	start.pressed.connect(func():
-		if _confirming:
-			app.new_career(pick.selected)
-		else:
-			_confirming = true
-			start.text = "Confirm?")
-	h.add_child(start)
-	_career.add_child(h)
 
 
 func _column(width: float) -> VBoxContainer:

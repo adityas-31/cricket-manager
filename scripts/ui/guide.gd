@@ -7,7 +7,7 @@ const PAGES := {
 	"home": ["Welcome, manager", [
 		"You run a T20 franchise: pick the team, plan the match, and build a squad that wins the league.",
 		"The button at the top right always takes you to the next thing: pick your team, play the match, then on to the next one.",
-		"Start with any club you like from Career at the bottom right.",
+		"Your game saves itself after every match. Menu takes you back to the start screen, where you can keep several careers.",
 		"Every screen explains itself the first time you open it. Help at the top brings that back."]],
 	"squad": ["Squad", [
 		"Click a player for their attributes, habits, morale and season.",

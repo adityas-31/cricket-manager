@@ -1,7 +1,7 @@
 extends VBoxContainer
 ## Competition: the league table with play-offs, and the season's leading players.
 
-const VIEWS := ["Table", "Stats", "History"]
+const VIEWS := ["Table", "Stats", "Records", "History"]
 
 var app: Node
 
@@ -36,6 +36,8 @@ func _ready() -> void:
 func on_shown() -> void:
 	UIKit.clear(_body)
 	match _view:
+		"Records":
+			_show_records()
 		"Table":
 			_show_table()
 		"Stats":
@@ -103,6 +105,16 @@ func _show_table() -> void:
 			var result: String = f.result.text if not f.result.is_empty() else s.date_text(f.day)
 			UIKit.content(p).add_child(UIKit.stat_row("%s:  %s v %s" % [f.stage, f.home.name, f.away.name], result))
 		_body.add_child(p)
+
+
+func _show_records() -> void:
+	var s: Season = app.season
+	var c := UIKit.card("All-Time Records")
+	_body.add_child(c)
+	for key in Records.TITLES:
+		var held: Dictionary = s.records.get(key, {})
+		UIKit.content(c).add_child(UIKit.stat_row(Records.TITLES[key], held.text if not held.is_empty() else "Not set yet"))
+	UIKit.content(c).add_child(UIKit.wrapped("Since the start of this career. Season records count completed seasons; rain-shortened matches don't count for totals."))
 
 
 func _show_stats() -> void:

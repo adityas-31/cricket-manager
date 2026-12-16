@@ -269,6 +269,12 @@ func _process(_delta: float) -> bool:
 	for kind in ["hit", "dot", "four", "six", "wicket", "end"]:
 		assert(Sound._node._samples[kind].data.size() > 1000, "%s has a sound" % kind)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.path))
+	var menu: Control = load("res://scenes/menu.tscn").instantiate()
+	root.add_child(menu)
+	menu._describe()
+	assert(menu.free_path().begins_with(menu.FOLDER) and not FileAccess.file_exists(menu.free_path()), "a new career gets its own file")
+	assert(menu.careers().all(func(c): return c.club != "" and c.year >= 2026), "careers listed")
+	menu.queue_free()
 	_check_log()
 	print("UI SMOKE PASSED (%d review prompts answered)" % _reviews_answered)
 	return true

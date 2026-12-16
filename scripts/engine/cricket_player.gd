@@ -23,6 +23,7 @@ var role := Role.BATTER
 var style := Style.MEDIUM
 var attrs := {}
 var potential := 0.0  # the best their ability (Transfers.ability) can get, see Development
+var career: Array = []  # a row of figures for each season played (see Records)
 var given_tendencies := {}  # overrides from the database, see Tendencies
 var tendencies := {}  # worked out by Tendencies.of()
 
@@ -43,6 +44,7 @@ static func from_dict(d: Dictionary) -> CricketPlayer:
 	for group in ATTRIBUTES.values():
 		for attr in group:
 			p.attrs[attr] = float(given.get(attr, 8))
+	p.career = d.get("career", [])
 	p.potential = float(d.get("potential", 0.0))
 	if p.potential <= 0.0:
 		p.potential = Development.guess_potential(p)
@@ -54,6 +56,7 @@ func to_dict() -> Dictionary:
 	var out := {"id": id, "name": name, "country": country, "age": age, "bats": "left" if left_handed else "right",
 		"bowls": "left" if left_arm else "right", "role": str(Role.keys()[role]).to_lower(),
 		"style": str(Style.keys()[style]).to_lower(), "potential": potential, "attributes": attrs.duplicate()}
+	out.career = career.duplicate()
 	# Saved whole, so a player's habits stay put as their attributes change.
 	out.tendencies = Tendencies.of(self).duplicate(true)
 	return out

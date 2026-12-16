@@ -32,7 +32,7 @@ const MESSAGES := {
 		"desc": "Push on: more intent and harder running between the wickets."},
 	"Attack the stumps": {"side": "bowl", "pull": {"Yorker": 1.5, "Full": 1.8}, "w": {"W": 1.25, "1": 1.05, "4": 1.06},
 		"desc": "Full and straight: more bowled and lbw, but runs off the pads."},
-	"Dry it up": {"side": "bowl", "pull": {"Wide line": 4.0}, "w": {"0": 1.05, "4": 0.86, "6": 0.82, "W": 0.88}, "wide": 1.3,
+	"Dry it up": {"side": "bowl", "pull": {"Wide line": 4.0}, "w": {"0": 1.08, "4": 0.8, "6": 0.76, "W": 0.88}, "wide": 1.3,
 		"desc": "Wide outside off: fewer boundaries, fewer wickets, a few more wides."},
 	"Short-ball plan": {"side": "bowl", "pull": {"Short": 4.0}, "w": {"W": 1.15, "4": 1.08, "6": 1.25}, "noball": 1.6,
 		"desc": "Bouncers: catches in the deep, but sixes and no-balls too."},

@@ -61,6 +61,7 @@ var _sent: Array = []  # lines from messages AI sides sent before this ball
 ## which phases each bowler bowled (CricketPlayer -> {phase: overs}). Super overs excluded.
 var shot_zones := {}
 var phase_overs := {}
+var fifty_balls := {}  # CricketPlayer -> balls their fifty took
 
 
 func _init(home: CricketTeam, away: CricketTeam, fmt: MatchFormat, pitch_type := "balanced", seed := -1, dew_level := 0.0) -> void:
@@ -360,6 +361,10 @@ func _apply(r: Dictionary, meta: Dictionary) -> Dictionary:
 		var zones: Dictionary = shot_zones.get_or_add(meta.batter, {})
 		var z := Fields.zone(r.angle)
 		zones[z] = zones.get(z, 0) + r.runs
+	if not inn.super_over and r.runs > 0 and not fifty_balls.has(meta.batter):
+		for b in inn.batters:
+			if b.player == meta.batter and b.runs >= 50:
+				fifty_balls[meta.batter] = b.balls
 	event.messages_sent = _sent
 	_sent = []
 	event.messages_ended = _tick_messages() if r.legal else []

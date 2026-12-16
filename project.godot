@@ -6,7 +6,7 @@ config_version=5
 
 config/name="Cricket Manager"
 config/version="0.1.0"
-run/main_scene="res://scenes/app.tscn"
+run/main_scene="res://scenes/menu.tscn"
 config/features=PackedStringArray("4.6")
 
 [display]

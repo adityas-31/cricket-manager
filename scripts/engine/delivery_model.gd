@@ -12,6 +12,11 @@ const WICKET_KINDS := {"caught": 0.55, "bowled": 0.18, "lbw": 0.15, "run out": 0
 const SETTLE_BALLS := 10.0
 ## Skill-gap points per unit of advantage; larger means talent differences matter less.
 const SKILL_SCALE := 7.5
+## Clubs pick five real bowlers, and bowling ratings run higher than batting ones (tail-enders
+## bat too): this many points towards the batter makes a normal contest an even one.
+const BATTER_EDGE := 3.1
+## Batting intent beyond this costs wickets fast.
+const RECKLESS := 0.75
 ## Field effects: chance a boundary rider right on the line cuts off a four / catches a six.
 const CUT_OFF := 0.4
 const ROPE_CATCH := 0.1
@@ -88,13 +93,14 @@ static func bowl(rng: RandomNumberGenerator, ctx: Dictionary) -> Dictionary:
 	var settled := clampf(float(ctx.batter_balls) / SETTLE_BALLS, 0.0, 1.0)
 	var bowl_q := _bowler_quality(bowler, ctx) - bowl_tired * 2.5 + bowl_conf * 1.2 + rng.randfn(0.0, 2.5)
 	var bat_q := _batter_quality(batter, bowler) * (0.92 + 0.08 * settled) - bat_tired * 1.5 + bat_conf * 1.5 + rng.randfn(0.0, 2.5)
-	var d := (bat_q - bowl_q) / SKILL_SCALE
+	var d := (bat_q - bowl_q + BATTER_EDGE) / SKILL_SCALE
 	var field := fielding.average("fielding") - 10.0
 	# Blocking protects the wicket more than slogging exposes it, and a confident batter
 	# gets away with attacking more often than a nervous one.
 	var risk := intent * ((0.6 - 0.2 * bat_conf) if intent > 0.0 else 0.9)
+	risk += maxf(intent - RECKLESS, 0.0) * 1.0  # swinging at everything
 	# Pressure forces rash shots, less so for batters with composure.
-	var rash := 1.0 + pressure * maxf(0.6 - batter.a("composure") / 40.0, 0.1)
+	var rash := 1.0 + pressure * maxf(0.5 - batter.a("composure") / 40.0, 0.1)
 
 	var w := {
 		"0": BASE["0"] * exp(-0.5 * d - (0.5 if intent > 0.0 else 1.0) * intent),
@@ -214,7 +220,7 @@ static func _bowler_quality(bowler: CricketPlayer, ctx: Dictionary) -> float:
 		"dusty":
 			if bowler.is_spinner():
 				q += 0.3 + 1.2 * progress
-	q -= ctx.get("dew", 0.0) * (1.6 if bowler.is_spinner() else 0.7)
+	q -= ctx.get("dew", 0.0) * (1.2 if bowler.is_spinner() else 0.5)
 	if ctx.phase == "death":
 		q += (bowler.a("variation") - 10.0) * 0.1
 	var batter: CricketPlayer = ctx.batter

@@ -56,6 +56,9 @@ func _plan() -> void:
 	_queue.append(["transfers_target", func():
 		_app._screens["transfers"]._target = s.teams[1].squad[0]
 		_app.show_screen("transfers")])
+	_queue.append(["records", func():
+		_app._screens["competition"]._view = "Records"
+		_app.show_screen("competition")])
 	_queue.append(["guide", func():
 		_app.show_screen("tactics")
 		_app.open_guide()])
@@ -68,10 +71,15 @@ func _plan() -> void:
 	_queue.append(["auction_retention", func():
 		while not s.is_over():
 			_sim(s, 1)
+		s.board.confidence = 100.0
 		s.start_next_season()
 		_app.show_screen("auction")])
 	_queue.append(["auction_live", func(): _app._screens["auction"].on_continue()])
 	_queue.append(["auction_done", func(): _app._screens["auction"]._sim_rest()])
+	_queue.append(["career", _app.show_screen.bind("squad")])
+	_queue.append(["menu", func():
+		_app.hide()
+		root.add_child(load("res://scenes/menu.tscn").instantiate())])
 
 
 ## Plays rounds without the screen, stopping on a match day with the club's match to play.
