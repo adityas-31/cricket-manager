@@ -125,7 +125,7 @@ static func run(s: Season, from: int, to: int) -> Dictionary:
 		if d < to:
 			report.days.append({"day": d, "sessions": sessions})
 		for p: CricketPlayer in s.club.squad:
-			s.condition[p] = minf(s.condition[p] + Season.RECOVERY_PER_DAY, 100.0)
+			s.condition[p] = minf(s.condition[p] + Season.RECOVERY_PER_DAY * Staff.recovery(s), 100.0)
 			if s.injuries.get(p, -1) > d:
 				continue
 			for session: String in sessions:
@@ -142,11 +142,13 @@ static func _session(s: Season, p: CricketPlayer, session: String, report: Dicti
 	s.condition[p] = clampf(s.condition[p] - info.load, 0.0, 100.0)
 	var attrs := session_attrs(p, s, session)
 	if not attrs.is_empty():
-		var each := GROWTH_PER_SESSION * age_factor(p.age) * Development.room_to_grow(p) * Morale.training_factor(s, p) / attrs.size()
+		var own: String = s.training_focus.get(p, "Team")
+		var coach := Staff.coaching(s, info.groups[0] if own == "Team" else own)
+		var each := coach * GROWTH_PER_SESSION * age_factor(p.age) * Development.room_to_grow(p) * Morale.training_factor(s, p) / attrs.size()
 		for attr in attrs:
 			p.attrs[attr] = minf(p.attrs[attr] + each, 20.0)
 		report.gains[p] = report.gains.get(p, 0.0) + each * attrs.size()
-	var risk: float = info.injury * (1.0 + 2.0 * MatchDynamics.fatigue(s.condition[p]))
+	var risk: float = Staff.injury_chance(s) * info.injury * (1.0 + 2.0 * MatchDynamics.fatigue(s.condition[p]))
 	if risk > 0.0 and not s.is_injured(p) and s.rng.randf() < risk:
 		s.injure(p, "in training")
 		report.injured.append(p)

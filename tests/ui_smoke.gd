@@ -144,6 +144,10 @@ func _process(_delta: float) -> bool:
 	_app.show_screen("tactics")
 	var report_text := " ".join(tactics._opposition.find_children("*", "Label", true, false).map(func(l): return l.text))
 	assert(report_text.contains("LIKELY XI") and report_text.contains("DANGER BATTERS"), "opposition report filled in")
+	_app.show_screen("staff")
+	var staff: Node = _app._screens["staff"]
+	staff._hire(season.staff_market[0])
+	staff._filter(2)
 	_app.show_screen("scouting")
 	var scouting: Node = _app._screens["scouting"]
 	var rival: CricketTeam = season.teams.filter(func(t): return t != club)[0]

@@ -783,14 +783,19 @@ func _add_team_talk(parent: Control, stage: String) -> void:
 		b.tooltip_text = Morale.TEAM[stage][tone]
 		row.add_child(b)
 	parent.add_child(row)
+	var tip := Staff.advice(app.season, stage, _talk_edge(stage))
+	if tip != "":
+		parent.add_child(_hint("Your assistant suggests: %s." % tip))
+
+
+func _talk_edge(stage: String) -> float:
+	if stage == "break":
+		return Morale.break_edge(engine, app.club)
+	return Morale.result_edge(engine, app.club) if stage == "after" else Morale.match_edge(app.season, fixture)
 
 
 func _give_talk(stage: String, tone: String) -> void:
-	var edge := Morale.match_edge(app.season, fixture)
-	if stage == "break":
-		edge = Morale.break_edge(engine, app.club)
-	elif stage == "after":
-		edge = Morale.result_edge(engine, app.club)
+	var edge := _talk_edge(stage)
 	_talks[stage] = "%s: %s" % [tone, Morale.team_talk(app.season, engine, stage, tone, edge)]
 	_log.append_text("[color=#ffca28]Team talk. %s[/color]\n" % _talks[stage])
 	if stage == "after":

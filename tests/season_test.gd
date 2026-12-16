@@ -23,6 +23,7 @@ func _init() -> void:
 	_test_transfers(s)
 	_test_scouting_start(s)
 	_test_morale(s)
+	_test_staff(s)
 
 	# Track who plays: injured players must never be picked, and the AI should rotate.
 	var used := {}
@@ -176,7 +177,8 @@ func _test_next_season(s: Season) -> void:
 	_check(s.teams.all(func(t): return t.squad.size() >= 12 and t.squad.size() <= Transfers.SQUAD_MAX), "squads within limits")
 	_check(s.overseas_squad <= 0 or s.teams.all(func(t): return s.overseas_count(t.squad) <= s.overseas_squad), "overseas squad limits kept")
 	_check(s.teams.all(func(t): return t.players.size() == 11), "every club has an XI")
-	_check(s.balance[s.club] > balance_before, "prize money paid")
+	_check(s.news.any(func(n): return n.title == "Year-end accounts"), "accounts settled (%s to %s)" % [Transfers.money(balance_before), Transfers.money(s.balance[s.club])])
+	_check(s.teams.all(func(t): return t == s.club or s.balance[t] > 0.0), "other clubs stay solvent")
 	var h: Dictionary = s.history[0]
 	print("Season %d: champions %s, club %s, POTS %s, bat %s, ball %s, young %s" % [h.year, h.champion,
 		Season.ordinal(h.club_finish), h.player_of_season, h.top_runs, h.top_wickets, h.young_player])
@@ -247,6 +249,22 @@ func _test_transfers(s: Season) -> void:
 	_check(err == "" and Transfers.contract_years(renewed, s) >= 1, "contract renewed (%s)" % err)
 	var tiny := Transfers.respond(club.players[0], 1, s)
 	_check(tiny.result == "reject", "a £1 bid is rejected")
+
+
+## Better staff do more, hiring pays off the person they replace, and they survive a save.
+func _test_staff(s: Season) -> void:
+	_check(s.staff.size() == Staff.ROLES.size() and s.staff_market.size() == Staff.ROLES.size() * Staff.MARKET_PER_ROLE, "staff and a market to start with")
+	var coach: Dictionary = s.staff_market.filter(func(m): return m.role == "Batting coach").reduce(func(a, b): return a if a.rating >= b.rating else b)
+	coach.rating = 18
+	var before := Staff.coaching(s, "Batting")
+	var money: float = s.balance[s.club]
+	var cost := Staff.payoff(s, "Batting coach")
+	_check(Staff.hire(s, coach) == "" and s.staff["Batting coach"] == coach, "hired")
+	_check(Staff.coaching(s, "Batting") > before and is_equal_approx(s.balance[s.club], money - cost), "better coaching, paid for")
+	_check(Staff.hire(s, coach) != "", "can't hire the same person twice")
+	s.save()
+	var loaded := Season.load_from(SAVE)
+	_check(int(loaded.staff["Batting coach"].rating) == 18 and loaded.staff_market.size() == s.staff_market.size(), "staff survive a save")
 
 
 ## Being left out hurts those who expect to play, promises are kept or broken, talks depend on

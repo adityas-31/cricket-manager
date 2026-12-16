@@ -89,8 +89,8 @@ static func setup(s: Season) -> void:
 static func assign(s: Season, target: Dictionary) -> String:
 	if s.scouting.any(func(t): return t == target):
 		return "Already being scouted"
-	if s.scouting.size() >= SCOUTS:
-		return "All %d scouts are busy: clear one first" % SCOUTS
+	if s.scouting.size() >= Staff.scouts(s):
+		return "All %d scouts are busy: clear one first" % Staff.scouts(s)
 	if target.has("player") and known(s, target.player) >= 100.0:
 		return "You already know everything about %s" % target.player.name
 	s.scouting.append(target)
@@ -114,18 +114,19 @@ static func label(target: Dictionary) -> String:
 static func daily(s: Season, days: int) -> void:
 	for p in s.club.squad:
 		s.knowledge[p] = 100.0
+	var speed := Staff.scouting_speed(s)
 	for target in s.scouting.duplicate():
 		if target.has("player"):
 			var p: CricketPlayer = target.player
 			var before := known(s, p)
-			s.knowledge[p] = minf(before + PLAYER_RATE * days, 100.0)
+			s.knowledge[p] = minf(before + PLAYER_RATE * speed * days, 100.0)
 			if s.knowledge[p] >= REPORT_AT:
 				_report(s, p)
 				s.scouting.erase(target)
 		else:
 			var t: CricketTeam = target.team
 			for p in t.squad:
-				s.knowledge[p] = minf(known(s, p) + TEAM_RATE * days, 100.0)
+				s.knowledge[p] = minf(known(s, p) + TEAM_RATE * speed * days, 100.0)
 
 
 ## Facing a club teaches you something about everyone in the match.

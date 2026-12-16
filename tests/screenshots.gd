@@ -46,7 +46,7 @@ func _process(_delta: float) -> bool:
 func _plan() -> void:
 	var s: Season = _app.season
 	_sim(s, 6)
-	for id in ["home", "inbox", "squad", "tactics", "training", "fixtures", "competition", "scouting", "transfers", "finances"]:
+	for id in ["home", "inbox", "squad", "tactics", "training", "staff", "fixtures", "competition", "scouting", "transfers", "finances"]:
 		_queue.append([id, _app.show_screen.bind(id)])
 	_queue.append(["transfers_target", func():
 		_app._screens["transfers"]._target = s.teams[1].squad[0]

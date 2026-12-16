@@ -20,7 +20,7 @@ func title() -> String:
 
 func subtitle() -> String:
 	var s: Season = app.season
-	return "%s  ·  %d of %d scouts busy%s" % [app.club.name, s.scouting.size(), Scouting.SCOUTS,
+	return "%s  ·  %d of %d scouts busy%s" % [app.club.name, s.scouting.size(), Staff.scouts(s),
 		"  ·  %d auction reports left" % s.reports_left if s.phase == "auction" else ""]
 
 
@@ -71,7 +71,7 @@ func _build_assignments() -> void:
 		h.add_child(UIKit.label("%d%% known" % roundi(progress), 13, UIKit.TEXT_DIM))
 		h.add_child(UIKit.small_button("Recall", _recall.bind(target), false, 70))
 		_assignments.add_child(h)
-	for i in Scouting.SCOUTS - s.scouting.size():
+	for i in Staff.scouts(s) - s.scouting.size():
 		_assignments.add_child(UIKit.label("Free scout", 13, UIKit.TEXT_DIM))
 	_assignments.add_child(HSeparator.new())
 	_assignments.add_child(UIKit.label("WATCH A CLUB", 11, UIKit.TEXT_DIM))
@@ -85,7 +85,7 @@ func _build_assignments() -> void:
 	row.add_child(UIKit.small_button("Send", func(): _assign({"team": _others()[clubs.selected]}), false, 70))
 	_assignments.add_child(row)
 	_assignments.add_child(UIKit.wrapped("A scout on one player learns %d%% a day and files a report at %d%%; one on a club learns %d%% a day about all of its players. Playing a club teaches you %d%% about everyone in its XI.%s" % [
-		roundi(Scouting.PLAYER_RATE), roundi(Scouting.REPORT_AT), roundi(Scouting.TEAM_RATE), roundi(Scouting.MATCH_SEEN),
+		roundi(Scouting.PLAYER_RATE * Staff.scouting_speed(s)), roundi(Scouting.REPORT_AT), roundi(Scouting.TEAM_RATE * Staff.scouting_speed(s)), roundi(Scouting.MATCH_SEEN),
 		" During the auction there are also instant reports (%d left)." % s.reports_left if s.phase == "auction" else ""]))
 
 

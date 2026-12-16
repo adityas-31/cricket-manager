@@ -29,6 +29,9 @@ const TIE_POINTS := 1
 ## league gets PRIZE_REST, less 15k a place.
 const PRIZE_MONEY := [1000000, 600000, 350000, 350000]
 const PRIZE_REST := 200000
+## Every club's share of the league's central income (broadcast and sponsors), each season.
+const CENTRAL_INCOME := 220000
+const AI_FLOOR := 300000.0  # other clubs' owners never let the balance drop below this
 ## AI clubs re-sign out-of-contract players ranked this high in their squad (if under 34).
 const KEEP_RANK := 16
 ## AI clubs top up from free agency to this many players between seasons.
@@ -84,6 +87,9 @@ var scouting: Array = []  # scout assignments: {"player": CricketPlayer} or {"te
 var reports_left := 0  # instant scout reports left in this auction
 var zones := {}  # CricketPlayer -> {Fields zone: runs} this season
 var phases := {}  # CricketPlayer -> {phase: overs bowled} this season
+var staff := {}  # the club's backroom staff: role -> member (see Staff)
+var staff_market: Array = []  # staff looking for work
+var next_staff_id := 0
 var morale := {}  # the club's players -> 0-100 (see Morale)
 var missed := {}  # the club's players -> matches in a row they were fit for and left out of
 var promises := {}  # CricketPlayer -> {played, left}: games promised
@@ -106,6 +112,7 @@ static func new_career(club_index: int) -> Season:
 	s.club = s.teams[clampi(club_index, 0, s.teams.size() - 1)]
 	s._init_players()
 	Scouting.setup(s)
+	Staff.setup(s)
 	for p: CricketPlayer in s.all_players():
 		s.next_player_id = maxi(s.next_player_id, p.id + 1)
 	Transfers.setup(s)
@@ -401,7 +408,9 @@ func _pay_wages(weeks: int) -> void:
 			var weekly := Transfers.wage_bill(t, self) / 52.0
 			balance[t] -= weekly
 			if t == club:
-				log_money(-weekly, "Weekly wages")
+				var staff_pay := Staff.wage_bill(self) / 52.0
+				balance[t] -= staff_pay
+				log_money(-weekly - staff_pay, "Weekly wages")
 
 
 func log_money(amount: float, text: String) -> void:
@@ -411,6 +420,8 @@ func log_money(amount: float, text: String) -> void:
 ## Tired players break down more often.
 func _roll_injury(p: CricketPlayer) -> void:
 	var chance := INJURY_BASE + MatchDynamics.fatigue(condition[p]) * INJURY_PER_FATIGUE
+	if p in club.squad:
+		chance *= Staff.injury_chance(self)
 	if rng.randf() >= chance:
 		return
 	injure(p)
@@ -419,6 +430,8 @@ func _roll_injury(p: CricketPlayer) -> void:
 ## Puts a player out for a random spell. where: "" for a match, or e.g. "in training".
 func injure(p: CricketPlayer, where := "") -> void:
 	var days: int = INJURY_DAYS[rng.randi_range(0, INJURY_DAYS.size() - 1)]
+	if p in club.squad:
+		days = maxi(roundi(days * Staff.injury_length(self)), 2)
 	injuries[p] = day + days
 	if p in club.squad:
 		add_news("%s injured%s" % [p.name, " " + where if where != "" else ""], "Out for about %d days with a %s." % [
@@ -632,6 +645,7 @@ func start_next_season() -> bool:
 		return false
 	var standings := final_standings()
 	_award_prizes(standings)
+	_settle_accounts()
 	var summary := _season_summary(standings)
 	history.append(summary)
 	GameLog.event("season_review", summary)
@@ -644,6 +658,7 @@ func start_next_season() -> bool:
 	_youth_intake()
 	_new_players(expired)
 	_reset_for(year + 1)
+	Staff.new_season(self)
 	Auction.open(self, expired)
 	save()
 	return true
@@ -690,6 +705,23 @@ static func ordinal(n: int) -> String:
 	if n % 100 in [11, 12, 13]:
 		return "%dth" % n
 	return "%d%s" % [n, {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")]
+
+
+## The rest of the year: wages for the weeks outside the season, and the league's central income.
+func _settle_accounts() -> void:
+	var weeks := 52 - day / 7
+	for t: CricketTeam in teams:
+		var pay := Transfers.wage_bill(t, self) / 52.0 * weeks
+		if t == club:
+			pay += Staff.wage_bill(self) / 52.0 * weeks
+		balance[t] += CENTRAL_INCOME - pay
+		if t == club:
+			log_money(CENTRAL_INCOME, "League central income")
+			log_money(-pay, "Wages for the off-season")
+			add_news("Year-end accounts", "%s from the league, %s in off-season wages. The club has %s in the bank." % [
+				Transfers.money(CENTRAL_INCOME), Transfers.money(pay), Transfers.money(balance[t])])
+		else:
+			balance[t] = maxf(balance[t], AI_FLOOR)
 
 
 func _award_prizes(standings: Array) -> void:
@@ -989,6 +1021,9 @@ func save() -> void:
 	for d: int in training_plan:
 		data.training_plan[str(d)] = training_plan[d]
 	data.match_prep = match_prep
+	data.staff = staff
+	data.staff_market = staff_market
+	data.next_staff_id = next_staff_id
 	data.morale = {}
 	for p: CricketPlayer in club.squad:
 		data.morale[str(p.id)] = {"morale": Morale.of(self, p), "missed": missed.get(p, 0), "talked": talked.get(p, -99),
@@ -1081,6 +1116,9 @@ static func load_from(path: String) -> Season:
 		if sessions.size() == 2 and sessions.all(func(x): return Training.SESSIONS.has(x)):
 			s.training_plan[int(key)] = sessions
 	s.match_prep = int(data.get("match_prep", 0))
+	s.next_staff_id = int(data.get("next_staff_id", 0))
+	s.staff = data.get("staff", {})
+	s.staff_market = data.get("staff_market", [])
 	var feelings: Dictionary = data.get("morale", {})
 	for key in feelings:
 		var p: CricketPlayer = by_id.get(int(key))
@@ -1158,6 +1196,8 @@ static func load_from(path: String) -> Season:
 	s.history = data.history
 	s.credits = data.get("credits", [])
 	s._set_league(data.get("league", {}))
+	if not data.has("staff"):  # careers from before there were staff
+		Staff.setup(s)
 	if s.phase == "auction":
 		Auction.resume(s)  # a live lot starts again
 	return s

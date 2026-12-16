@@ -23,6 +23,7 @@ const NAV := [
 	{"id": "match", "label": "Match Day", "script": "res://scripts/ui/match_screen.gd"},
 	{"id": "fixtures", "label": "Fixtures", "script": "res://scripts/ui/fixtures_screen.gd"},
 	{"id": "competition", "label": "Competition", "script": "res://scripts/ui/competition_screen.gd"},
+	{"id": "staff", "label": "Staff", "script": "res://scripts/ui/staff_screen.gd"},
 	{"id": "scouting", "label": "Scouting", "script": "res://scripts/ui/scouting_screen.gd"},
 	{"id": "transfers", "label": "Transfers", "script": "res://scripts/ui/transfers_screen.gd"},
 	{"id": "auction", "label": "Auction", "script": "res://scripts/ui/auction_screen.gd"},
