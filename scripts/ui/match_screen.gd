@@ -27,6 +27,7 @@ var _bar: PanelContainer
 var _bar_label: Label
 var _review_box: HBoxContainer
 var _break_tactics: Button
+var _talks := {}  # team talks given this match: stage -> how it went (see Morale.TEAM)
 var _message_pick := 0  # the message picker's choice, kept across refreshes
 var _decisions := {}  # decision kind -> count this match, for the play log
 var _end_logged := false
@@ -145,6 +146,7 @@ func _start_fixture(f: Dictionary) -> void:
 
 func _reset_log(intro: String) -> void:
 	_shots_by_batter = {}
+	_talks = {}
 	_break = false
 	_select_view("Match")
 	_last_event = {}
@@ -554,6 +556,8 @@ func _refresh(animate: bool) -> void:
 	_refresh_scoreboard()
 	_refresh_batting()
 	_refresh_instructions()
+	if not fixture.is_empty() and not engine.finished and (_last_event.is_empty() or _break):
+		_add_team_talk(_instructions, "break" if _break else "before")
 	_add_message_row()
 	_refresh_bowling()
 	_refresh_stats()
@@ -761,6 +765,36 @@ func _set_plan(i: int, batter: CricketPlayer) -> void:
 	else:
 		engine.batter_plans[batter] = Tendencies.DELIVERIES[i - 1]
 	_decision("batter_plan", {"batter": batter.name, "plan": "captain" if i == 0 else Tendencies.DELIVERIES[i - 1]})
+	_refresh(false)
+
+
+## The team talk for this moment ("before", "break" or "after"): one tone, once.
+func _add_team_talk(parent: Control, stage: String) -> void:
+	if stage != "after":
+		parent.add_child(UIKit.label("TEAM TALK", 11, UIKit.WARNING))
+	if _talks.has(stage):
+		parent.add_child(_hint(_talks[stage]))
+		return
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 4)
+	row.add_theme_constant_override("v_separation", 4)
+	for tone in Morale.TEAM[stage]:
+		var b := UIKit.small_button(tone, _give_talk.bind(stage, tone), false, 0)
+		b.tooltip_text = Morale.TEAM[stage][tone]
+		row.add_child(b)
+	parent.add_child(row)
+
+
+func _give_talk(stage: String, tone: String) -> void:
+	var edge := Morale.match_edge(app.season, fixture)
+	if stage == "break":
+		edge = Morale.break_edge(engine, app.club)
+	elif stage == "after":
+		edge = Morale.result_edge(engine, app.club)
+	_talks[stage] = "%s: %s" % [tone, Morale.team_talk(app.season, engine, stage, tone, edge)]
+	_log.append_text("[color=#ffca28]Team talk. %s[/color]\n" % _talks[stage])
+	if stage == "after":
+		app.season.save()
 	_refresh(false)
 
 
@@ -1009,6 +1043,10 @@ func _refresh_report() -> void:
 			col.add_child(UIKit.stat_row(b.player.name, "%d-%d (%s)" % [b.wickets, b.runs, Innings.overs_text(b.balls)]))
 		h.add_child(col)
 	_report.add_child(performers)
+	if not fixture.is_empty():
+		var talk := UIKit.card("Team Talk")
+		_add_team_talk(UIKit.content(talk), "after")
+		_report.add_child(talk)
 	_report.add_child(_ratings_card())
 	if fixture.is_empty():
 		return

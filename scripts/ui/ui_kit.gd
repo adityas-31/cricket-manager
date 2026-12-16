@@ -242,6 +242,12 @@ static func condition_colour(condition: float) -> Color:
 	return Color("e8b04b") if condition >= 50.0 else NEGATIVE
 
 
+static func morale_colour(morale: float) -> Color:
+	if morale >= 70.0:
+		return POSITIVE
+	return TEXT if morale >= 50.0 else (WARNING if morale >= Morale.UNHAPPY else NEGATIVE)
+
+
 static func confidence_colour(confidence: float) -> Color:
 	if confidence >= 65.0:
 		return POSITIVE

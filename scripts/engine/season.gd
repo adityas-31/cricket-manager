@@ -84,6 +84,10 @@ var scouting: Array = []  # scout assignments: {"player": CricketPlayer} or {"te
 var reports_left := 0  # instant scout reports left in this auction
 var zones := {}  # CricketPlayer -> {Fields zone: runs} this season
 var phases := {}  # CricketPlayer -> {phase: overs bowled} this season
+var morale := {}  # the club's players -> 0-100 (see Morale)
+var missed := {}  # the club's players -> matches in a row they were fit for and left out of
+var promises := {}  # CricketPlayer -> {played, left}: games promised
+var talked := {}  # CricketPlayer -> the day of the last private talk
 var match_prep := 0  # Match prep sessions since the club's last match (Training.MAX_PREP at most)
 ## Lines describing selection changes made at the last start_match() for the club.
 var last_selection_changes: Array = []
@@ -287,7 +291,7 @@ func start_match(f: Dictionary) -> MatchEngine:
 			e.states[p].condition = condition[p]
 			e.states[p].confidence = 50.0 + (form[p] - 50.0) * 0.5
 			if t == club:
-				e.states[p].confidence += match_prep * Training.PREP_CONFIDENCE
+				e.states[p].confidence += match_prep * Training.PREP_CONFIDENCE + Morale.confidence(self, p)
 	if involves(f, club):
 		match_prep = 0
 	return e
@@ -326,6 +330,7 @@ func record(f: Dictionary, e: MatchEngine) -> void:
 		for ph in e.phase_overs[p]:
 			into[ph] = into.get(ph, 0) + e.phase_overs[p][ph]
 	Scouting.after_match(self, e)
+	Morale.after_match(self, e, ratings, winner)
 	_gate_receipts(f)
 	if involves(f, club):
 		_report(f)
@@ -887,6 +892,8 @@ func _remove_player(p: CricketPlayer) -> void:
 	listed.erase(p)
 	training_focus.erase(p)
 	knowledge.erase(p)
+	for d in [morale, missed, promises, talked]:
+		d.erase(p)
 	scouting = scouting.filter(func(t): return t.get("player") != p)
 
 
@@ -901,6 +908,11 @@ func _reset_for(new_year: int) -> void:
 	injuries = {}
 	training_plan = {}
 	match_prep = 0
+	missed = {}
+	promises = {}
+	talked = {}
+	for p in morale.keys():  # a fresh start, mostly
+		morale[p] = Morale.NEUTRAL + (morale[p] - Morale.NEUTRAL) * 0.5
 	zones = {}
 	phases = {}
 	var everyone := all_players()
@@ -977,6 +989,10 @@ func save() -> void:
 	for d: int in training_plan:
 		data.training_plan[str(d)] = training_plan[d]
 	data.match_prep = match_prep
+	data.morale = {}
+	for p: CricketPlayer in club.squad:
+		data.morale[str(p.id)] = {"morale": Morale.of(self, p), "missed": missed.get(p, 0), "talked": talked.get(p, -99),
+			"promise": promises.get(p, {})}
 	data.phase = phase
 	if phase == "auction":
 		var a: Dictionary = auction
@@ -1065,6 +1081,17 @@ static func load_from(path: String) -> Season:
 		if sessions.size() == 2 and sessions.all(func(x): return Training.SESSIONS.has(x)):
 			s.training_plan[int(key)] = sessions
 	s.match_prep = int(data.get("match_prep", 0))
+	var feelings: Dictionary = data.get("morale", {})
+	for key in feelings:
+		var p: CricketPlayer = by_id.get(int(key))
+		if p == null:
+			continue
+		s.morale[p] = float(feelings[key].morale)
+		s.missed[p] = int(feelings[key].missed)
+		s.talked[p] = int(feelings[key].talked)
+		var pr: Dictionary = feelings[key].promise
+		if not pr.is_empty():
+			s.promises[p] = {"played": int(pr.played), "left": int(pr.left)}
 	s.phase = str(data.get("phase", ""))
 	if s.phase == "auction":
 		var ad: Dictionary = data.auction

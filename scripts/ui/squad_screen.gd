@@ -6,6 +6,7 @@ var app: Node
 var _list: VBoxContainer
 var _profile: VBoxContainer
 var _selected := 0
+var _talk_result := ""  # how the last private word went, shown once
 
 
 func title() -> String:
@@ -50,6 +51,7 @@ func _rebuild() -> void:
 		{"title": "Bowl", "width": 40, "align": "center"},
 		{"title": "Cond", "width": 50, "align": "right"},
 		{"title": "Form", "width": 44, "align": "right"},
+		{"title": "Morale", "width": 70},
 		{"title": "Apps", "width": 40, "align": "right"},
 		{"title": "Runs", "width": 44, "align": "right"},
 		{"title": "Wkts", "width": 40, "align": "right"},
@@ -70,6 +72,7 @@ func _rebuild() -> void:
 			_rating(p.bowling_rating()),
 			{"text": "%d%%" % roundi(s.condition[p]), "colour": UIKit.condition_colour(s.condition[p])},
 			UIKit.form_rating(s.form[p]),
+			{"text": Morale.text(Morale.of(s, p)), "colour": UIKit.morale_colour(Morale.of(s, p))},
 			"%d" % st.apps,
 			"%d" % st.runs,
 			"%d" % st.wickets,
@@ -93,6 +96,7 @@ func _show_profile(p: CricketPlayer) -> void:
 		Transfers.money(Transfers.value(p, s0)), Transfers.money(s0.contracts[p].wage), s0.contracts[p].until], 13, UIKit.TEXT_DIM))
 
 	_profile.add_child(UIKit.wrapped(Scouting.habits(s0, p), 13, UIKit.TEXT))
+	_add_morale(p)
 	var groups := GridContainer.new()
 	groups.columns = 2
 	groups.add_theme_constant_override("h_separation", 26)
@@ -125,6 +129,32 @@ func _show_profile(p: CricketPlayer) -> void:
 	if s.is_injured(p):
 		season.add_child(UIKit.label("Injured: fit again in %d days" % s.injury_days(p), 13, UIKit.NEGATIVE))
 	_profile.add_child(season)
+
+
+## How they feel and why, with a private word (Morale.PRIVATE).
+func _add_morale(p: CricketPlayer) -> void:
+	var s: Season = app.season
+	var m := Morale.of(s, p)
+	_profile.add_child(UIKit.meter("Morale", m / 100.0, UIKit.morale_colour(m), Morale.text(m)))
+	_profile.add_child(UIKit.wrapped(Morale.reason(s, p), 12))
+	if _talk_result != "":
+		_profile.add_child(UIKit.wrapped(_talk_result, 13, UIKit.WARNING))
+		_talk_result = ""
+	var why := Morale.talk_blocker(s, p)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	for what in Morale.PRIVATE:
+		var b := UIKit.small_button(what, _talk.bind(p, what), why != "", 0)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.tooltip_text = why if why != "" else Morale.PRIVATE[what]
+		row.add_child(b)
+	_profile.add_child(row)
+
+
+func _talk(p: CricketPlayer, what: String) -> void:
+	_talk_result = Morale.talk(app.season, p, what)
+	app.season.save()
+	_rebuild()
 
 
 func _role_name(p: CricketPlayer) -> String:

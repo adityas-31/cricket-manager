@@ -90,6 +90,14 @@ func _fill_next() -> void:
 		warn.tooltip_text = "\n".join(problems)
 		warn.pressed.connect(app.show_screen.bind("tactics"))
 		_next.add_child(warn)
+	var unhappy: Array = club.squad.filter(func(p): return Morale.of(s, p) < Morale.UNHAPPY)
+	if not unhappy.is_empty():
+		var sad := Button.new()
+		sad.text = "%d unhappy player%s: talk to them" % [unhappy.size(), "" if unhappy.size() == 1 else "s"]
+		sad.add_theme_color_override("font_color", UIKit.WARNING)
+		sad.tooltip_text = "\n".join(unhappy.map(func(p): return "%s: %s" % [p.name, Morale.reason(s, p)]))
+		sad.pressed.connect(app.show_screen.bind("squad"))
+		_next.add_child(sad)
 	if f.day == s.day:
 		var go := Button.new()
 		go.text = "Pick Your Team"

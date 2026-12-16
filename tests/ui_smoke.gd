@@ -112,6 +112,8 @@ func _process(_delta: float) -> bool:
 		var buttons: Array = match_screen._instructions.find_children("*", "Button", true, false).filter(
 			func(b): return not b is OptionButton and b.text != "Send")
 		buttons[-1].pressed.emit()
+		match_screen._give_talk("before", "Stay calm")
+		assert(match_screen._talks.has("before"), "team talk given")
 		if round == 0:
 			_check_locked_xi(match_screen, club)
 			var send: Array = match_screen._instructions.find_children("*", "Button", true, false).filter(
@@ -126,6 +128,7 @@ func _process(_delta: float) -> bool:
 		assert(not match_screen.fixture.result.is_empty(), "result recorded into the season")
 		assert(match_screen._views["Report"].visible, "the report opens when the match ends")
 		assert(match_screen.continue_label() == "Done", "Continue reads Done after the match")
+		match_screen._give_talk("after", "Heads up")
 		for view in match_screen.VIEWS:
 			match_screen._show_view(view)
 		print("%s: %s" % [season.date_text(), match_screen.fixture.result.text])
@@ -201,6 +204,8 @@ func _process(_delta: float) -> bool:
 	_app._screens["competition"]._view = "Stats"
 	_app._screens["competition"].on_shown()
 	_app._screens["squad"]._select(4)
+	_app._screens["squad"]._talk(club.squad[3], "Praise")
+	assert(season.talked.has(club.squad[3]), "private talk from the squad screen")
 	print("screens ok; %s are %s on %d pts; %d news items" % [club.name,
 		UIKit.ordinal(season.position(club)), season.table().filter(func(r): return r.team == club)[0].pts, season.news.size()])
 

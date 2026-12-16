@@ -22,6 +22,7 @@ func _init() -> void:
 		_check(s.teams.all(func(t): return s.overseas_count(t.players) <= s.overseas_xi), "opening XIs keep the overseas limit")
 	_test_transfers(s)
 	_test_scouting_start(s)
+	_test_morale(s)
 
 	# Track who plays: injured players must never be picked, and the AI should rotate.
 	var used := {}
@@ -246,6 +247,42 @@ func _test_transfers(s: Season) -> void:
 	_check(err == "" and Transfers.contract_years(renewed, s) >= 1, "contract renewed (%s)" % err)
 	var tiny := Transfers.respond(club.players[0], 1, s)
 	_check(tiny.result == "reject", "a £1 bid is rejected")
+
+
+## Being left out hurts those who expect to play, promises are kept or broken, talks depend on
+## the player and the moment, and it all survives a save.
+func _test_morale(s: Season) -> void:
+	var club := s.club
+	var ranked := club.squad.duplicate()
+	ranked.sort_custom(func(a, b): return Transfers.ability(a) > Transfers.ability(b))
+	var star: CricketPlayer = ranked[0]
+	var kid: CricketPlayer = ranked[-1]
+	_check(Morale.expects_to_play(s, star) and not Morale.expects_to_play(s, kid), "stars expect to play, squad players don't")
+	var e := s.start_match(s.user_fixture_today())
+	var keep := [s.morale.duplicate(), s.missed.duplicate(), s.form.duplicate(), s.news.duplicate()]
+	_check(Morale.talk(s, star, "Promise games").contains("hold you to it") and s.promises.has(star), "a promise is made")
+	_check(Morale.talk(s, star, "Praise").begins_with("You spoke"), "one private talk at a time")
+	for i in 4:  # four defeats without either of them
+		Morale.after_match(s, e, {}, s.opponent(s.user_fixture_today()))
+	_check(not s.promises.has(star) and s.news.any(func(n): return n.title == "Promise broken"), "a broken promise is noticed")
+	_check(Morale.of(s, star) < Morale.of(s, kid) - 15.0, "the star minds more (%d v %d)" % [Morale.of(s, star), Morale.of(s, kid)])
+	_check(Transfers.wage_demand(star, s) > Transfers.wage_demand(star, s, true) / 1.15, "unhappy players cost more to keep")
+	var before := func(): return club.players.reduce(func(a, p): return a + e.states[p].confidence, 0.0)
+	var c0: float = before.call()
+	Morale.team_talk(s, e, "before", "Demand a win", 0.9)
+	var c1: float = before.call()
+	Morale.team_talk(s, e, "before", "Demand a win", -0.9)
+	_check(c1 > c0 and before.call() < c1, "demanding a win suits favourites, not underdogs")
+	s.save()
+	var loaded := Season.load_from(SAVE)
+	var twin: CricketPlayer = loaded.club.squad.filter(func(p): return p.id == star.id)[0]
+	_check(absf(Morale.of(loaded, twin) - Morale.of(s, star)) < 0.01 and loaded.missed[twin] == s.missed[star], "morale survives a save")
+	print("Morale after four matches out: %s %d, %s %d" % [star.name, Morale.of(s, star), kid.name, Morale.of(s, kid)])
+	s.morale = keep[0]
+	s.missed = keep[1]
+	s.form = keep[2]
+	s.news = keep[3]
+	s.listed.clear()
 
 
 ## A new career: own players known, others as ranges that hold the truth; scouts sent out.

@@ -73,7 +73,7 @@ static func contract_years(p: CricketPlayer, s: Season) -> int:
 
 
 static func wage_demand(p: CricketPlayer, s: Season, moving := false) -> int:
-	return maxi(20000, _round(value(p, s) * WAGE_SHARE * (1.15 if moving else 1.0)))
+	return maxi(20000, _round(value(p, s) * WAGE_SHARE * (1.15 if moving else Morale.renewal_factor(s, p))))
 
 
 static func demand_years(p: CricketPlayer) -> int:
@@ -163,6 +163,9 @@ static func complete(p: CricketPlayer, buyer: CricketTeam, fee: int, wage: int, 
 	s.balance[buyer] -= fee
 	s.contracts[p] = {"wage": wage, "until": s.year + years}
 	s.listed.erase(p)
+	if buyer == s.club:
+		s.morale[p] = Morale.SIGNING
+		s.missed[p] = 0
 	Tactics.suggest_batting(buyer)
 	for o in s.offers:
 		if o.player == p and o.status == "pending":
@@ -180,12 +183,15 @@ static func complete(p: CricketPlayer, buyer: CricketTeam, fee: int, wage: int, 
 
 ## Extends a club player's contract on their terms. Returns "" or why it can't be done.
 static func renew(p: CricketPlayer, s: Season) -> String:
+	if Morale.of(s, p) < Morale.WANTS_OUT:
+		return "%s wants to leave and won't talk about a new contract" % p.name
 	var wage := wage_demand(p, s)
 	var years := demand_years(p)
 	var over := wage_bill(s.club, s) - int(s.contracts[p].wage) + wage - int(s.wage_budget[s.club])
 	if over > 0:
 		return "Renewing on %s would put you %s over the wage budget" % [money(wage), money(over)]
 	s.contracts[p] = {"wage": wage, "until": s.year + years}
+	Morale.change(s, p, 8.0)
 	s.add_news("%s signs a new contract" % p.name, "%s a year until %d." % [money(wage), s.year + years])
 	GameLog.event("renewal", {"player": p.name, "wage": wage, "until": s.year + years})
 	return ""
