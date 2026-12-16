@@ -369,4 +369,9 @@ func _use_match_controls(match_screen: Node, club: CricketTeam) -> void:
 			inn.promote(waiting[-1])
 			assert(inn.yet_to_bat()[0] == waiting[-1], "promoted batter is next in")
 			print("controls: %s promoted to bat next" % waiting[-1].surname())
+	var batter: CricketPlayer = engine.current().striker.player
+	match_screen._set_plan(1, batter)
+	assert(engine.batter_plans[batter] == Tendencies.DELIVERIES[0], "bowling plan set for the batter")
+	match_screen._set_plan(0, batter)
+	assert(not engine.batter_plans.has(batter), "plan handed back to the captain")
 	match_screen._refresh(false)

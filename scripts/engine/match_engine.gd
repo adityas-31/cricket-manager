@@ -49,6 +49,12 @@ var pending_review := {}
 var messages := {}
 var message_wait := {}
 var message_uses := {}
+## How to bowl to each batter: CricketPlayer -> a Tendencies.DELIVERIES name. Set by the
+## manager; batters without one are left to the captain (CaptainAI.plan_for).
+var batter_plans := {}
+## AI captains send messages too (off in tests that measure one message at a time).
+var ai_messages := true
+var _sent: Array = []  # lines from messages AI sides sent before this ball
 ## For scouting: where each batter scored (CricketPlayer -> {Fields zone: runs}) and in
 ## which phases each bowler bowled (CricketPlayer -> {phase: overs}). Super overs excluded.
 var shot_zones := {}
@@ -161,6 +167,17 @@ func send_message(team: CricketTeam, name: String) -> String:
 		"" if factor >= 1.0 else " The players have heard it before.", note]
 
 
+func _captains_messages(inn: Innings) -> void:
+	if not ai_messages or inn.super_over:
+		return
+	for team in teams:
+		if team == manager_team or not can_send_message(team):
+			continue
+		var name := CaptainAI.message(inn, format, states, team == inn.batting_team)
+		if name != "":
+			_sent.append(send_message(team, name))
+
+
 ## The scaled effects of a side's running message for the next ball, or {} if none applies
 ## (no message, or one aimed at a bowler who isn't on).
 func message_effect(team: CricketTeam, inn: Innings) -> Dictionary:
@@ -207,7 +224,15 @@ func field_name(inn: Innings) -> String:
 func current_field(inn: Innings) -> Array:
 	var chosen := field_name(inn)
 	var spots: Array = custom_field.get(inn.bowling_team, Fields.PRESETS.Balanced) if chosen == Fields.CUSTOM else Fields.PRESETS[chosen]
+	# Left to the captain, the field shifts towards where a set batter likes to hit it.
+	if field_choice.get(inn.bowling_team, Fields.AUTO) == Fields.AUTO and inn.striker.balls >= CaptainAI.READ_BALLS:
+		spots = Fields.tailor(spots, Tendencies.zone_weights(inn.striker.player, "Good length"))
 	return Fields.legalise(spots, inn.phase(format))
+
+
+## The delivery the bowlers aim for to this batter ("" = their usual mix).
+func plan_for(inn: Innings, entry: Dictionary) -> String:
+	return batter_plans.get(entry.player, CaptainAI.plan_for(entry))
 
 
 func set_field(team: CricketTeam, preset: String, spots: Array = []) -> void:
@@ -231,6 +256,7 @@ func bowl_ball() -> Dictionary:
 		if picked == null or not picked in eligible_bowlers(inn):
 			picked = CaptainAI.choose_bowler(inn, format, pitch, states)
 		inn.start_over(picked)
+		_captains_messages(inn)
 
 	var striker := inn.striker
 	var bowler: CricketPlayer = inn.bowler.player
@@ -256,6 +282,7 @@ func bowl_ball() -> Dictionary:
 		"mixed_pair": striker.player.left_handed != inn.non_striker.player.left_handed,
 		"bat_message": message_effect(inn.batting_team, inn),
 		"bowl_message": message_effect(inn.bowling_team, inn),
+		"plan": plan_for(inn, striker),
 	})
 	var meta := {
 		"innings": inn.number,
@@ -324,6 +351,8 @@ func _apply(r: Dictionary, meta: Dictionary) -> Dictionary:
 		var zones: Dictionary = shot_zones.get_or_add(meta.batter, {})
 		var z := Fields.zone(r.angle)
 		zones[z] = zones.get(z, 0) + r.runs
+	event.messages_sent = _sent
+	_sent = []
 	event.messages_ended = _tick_messages() if r.legal else []
 
 	event.end_of_over = r.legal and inn.legal_balls % 6 == 0

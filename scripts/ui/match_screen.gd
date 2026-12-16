@@ -274,6 +274,8 @@ func _log_event(e: Dictionary) -> void:
 	elif e.runs == 6:
 		colour = "#b388ff"
 	_log.append_text("[color=#9aa0a6]%s[/color]  [color=%s]%s[/color]\n" % [e.over_label, colour, e.commentary])
+	for line in e.get("messages_sent", []):
+		_log.append_text("[color=#ffca28]%s[/color]\n" % line)
 	for m in e.get("messages_ended", []):
 		_log.append_text("[color=#9aa0a6]%s's message (%s) has run its course.[/color]\n" % [m.team.short_name, m.name])
 	var inn: Innings = engine.innings[e.innings - 1]
@@ -336,9 +338,9 @@ func _build_match_view() -> Control:
 	h.add_theme_constant_override("separation", 12)
 
 	var left := VBoxContainer.new()
-	left.custom_minimum_size.x = 330
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.add_theme_constant_override("separation", 12)
-	h.add_child(left)
+	h.add_child(_side_panel(left))
 	var bat_card := UIKit.card("Batting")
 	left.add_child(bat_card)
 	_batting = UIKit.content(bat_card)
@@ -391,9 +393,9 @@ func _build_match_view() -> Control:
 	bar_row.add_child(_break_tactics)
 
 	var right := VBoxContainer.new()
-	right.custom_minimum_size.x = 330
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right.add_theme_constant_override("separation", 12)
-	h.add_child(right)
+	h.add_child(_side_panel(right))
 	var instructions_card := UIKit.card("Instructions")
 	right.add_child(instructions_card)
 	_instructions = UIKit.content(instructions_card)
@@ -402,6 +404,17 @@ func _build_match_view() -> Control:
 	right.add_child(bowl_card)
 	_bowling = UIKit.content(bowl_card)
 	return h
+
+
+## A side column that scrolls when the window is too short for it, so it can't push the
+## ground and the controls off the screen.
+func _side_panel(column: Control) -> ScrollContainer:
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size.x = 350
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.add_child(column)
+	return scroll
 
 
 func _build_scorecard_view() -> Control:
@@ -716,6 +729,13 @@ func _refresh_instructions() -> void:
 				_decision("next_bowler", {"player": "captain" if i == 0 else bowlers[i - 1].name})
 				_refresh(false)))
 
+		var striker: CricketPlayer = inn.striker.player
+		var plans := ["Captain's choice"] + Tendencies.DELIVERIES
+		_instructions.add_child(_labelled_picker("TO %s" % striker.surname().to_upper(), plans,
+			plans.find(engine.batter_plans.get(striker, plans[0])), _set_plan.bind(striker)))
+		var habits := Scouting.habits(app.season, striker)
+		_instructions.add_child(_hint(habits if habits != "" else "Your scouts don't know this batter's habits yet."))
+
 		var fields := [Fields.AUTO] + Fields.PRESETS.keys()
 		var current: String = engine.field_choice.get(club, Fields.AUTO)
 		if current == Fields.CUSTOM:
@@ -732,6 +752,16 @@ func _refresh_instructions() -> void:
 		var help: String = Fields.PRESET_HELP.get(engine.field_name(inn), "Your own field.")
 		_instructions.add_child(_hint("%s  %d of %d allowed outside the circle. Click fielders on the pitch to move them." % [
 			help, Fields.outside_count(spots), Fields.max_outside(phase)]))
+
+
+## What the bowlers aim for against this batter, for as long as they're in (0: the captain's call).
+func _set_plan(i: int, batter: CricketPlayer) -> void:
+	if i == 0:
+		engine.batter_plans.erase(batter)
+	else:
+		engine.batter_plans[batter] = Tendencies.DELIVERIES[i - 1]
+	_decision("batter_plan", {"batter": batter.name, "plan": "captain" if i == 0 else Tendencies.DELIVERIES[i - 1]})
+	_refresh(false)
 
 
 ## Touchline messages (Touchline): pick one and send it, or see the one running.
@@ -837,7 +867,7 @@ func _refresh_bowling() -> void:
 	var plan := Tactics.bowl_role(inn.bowling_team, p)
 	_bowling.add_child(UIKit.label(p.style_name() + ("" if plan == Tactics.BOWL_DEFAULT else "  ·  " + plan), 12, UIKit.TEXT_DIM))
 	_add_condition_meters(_bowling, engine.states[p])
-	_bowling.add_child(UIKit.table(_bowling_columns(), [_bowling_row(current)]))
+	_bowling.add_child(UIKit.table(_bowling_columns(true), [_bowling_row(current, true)]))
 
 	_bowling.add_child(UIKit.label("THIS OVER", 11, UIKit.TEXT_DIM))
 	var chips := HFlowContainer.new()
@@ -852,8 +882,8 @@ func _refresh_bowling() -> void:
 	_bowling.add_child(UIKit.label("ALL BOWLERS", 11, UIKit.TEXT_DIM))
 	var rows := []
 	for b in inn.bowlers:
-		rows.append(_bowling_row(b))
-	_bowling.add_child(UIKit.table(_bowling_columns(), rows))
+		rows.append(_bowling_row(b, true))
+	_bowling.add_child(UIKit.table(_bowling_columns(true), rows))
 
 
 func _refresh_stats() -> void:
@@ -952,7 +982,7 @@ func _refresh_report() -> void:
 	var potm := _player_of_match()
 	var result := UIKit.card("Result")
 	var body := UIKit.content(result)
-	body.add_child(UIKit.label(engine.result_text, 22, UIKit.POSITIVE))
+	body.add_child(UIKit.label(engine.result_text, 22, UIKit.POSITIVE if engine.winner == app.club else (UIKit.NEGATIVE if engine.winner else UIKit.WARNING)))
 	for inn: Innings in engine.innings:
 		body.add_child(UIKit.stat_row(("Super over: " if inn.super_over else "") + inn.batting_team.name,
 			"%s (%s ov)" % [inn.score_text(), Innings.overs_text(inn.legal_balls)]))
@@ -1054,19 +1084,23 @@ func _batting_row(entry: Dictionary, shown_name: String, how_out := "") -> Array
 	return row
 
 
-func _bowling_columns() -> Array:
+## compact leaves out maidens, for the narrow live panel.
+func _bowling_columns(compact := false) -> Array:
 	var cols := [{"title": "Bowler", "width": 0}]
-	for t in ["O", "M", "R", "W"]:
+	for t in ["O", "R", "W"] if compact else ["O", "M", "R", "W"]:
 		cols.append({"title": t, "width": 26, "align": "right"})
 	cols.append({"title": "Econ", "width": 42, "align": "right"})
 	cols.append({"title": "Fit", "width": 38, "align": "right"})
 	return cols
 
 
-func _bowling_row(b: Dictionary) -> Array:
+func _bowling_row(b: Dictionary, compact := false) -> Array:
 	var p: CricketPlayer = b.player
 	var condition: float = engine.states[p].condition
-	return [p.surname(), Innings.overs_text(b.balls), b.maidens, b.runs,
+	var row := [p.surname(), Innings.overs_text(b.balls), b.maidens, b.runs,
 		{"text": str(b.wickets), "colour": UIKit.POSITIVE if b.wickets >= 3 else UIKit.TEXT},
 		"%.2f" % (b.runs * 6.0 / maxi(b.balls, 1)),
 		{"text": "%d%%" % roundi(condition), "colour": UIKit.condition_colour(condition)}]
+	if compact:
+		row.remove_at(2)
+	return row

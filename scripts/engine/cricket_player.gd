@@ -22,6 +22,9 @@ var left_arm := false  # bowls left-arm
 var role := Role.BATTER
 var style := Style.MEDIUM
 var attrs := {}
+var potential := 0.0  # the best their ability (Transfers.ability) can get, see Development
+var given_tendencies := {}  # overrides from the database, see Tendencies
+var tendencies := {}  # worked out by Tendencies.of()
 
 
 static func from_dict(d: Dictionary) -> CricketPlayer:
@@ -34,18 +37,26 @@ static func from_dict(d: Dictionary) -> CricketPlayer:
 	p.role = Role.get(str(d.get("role", "batter")).to_upper(), Role.BATTER)
 	p.style = Style.get(str(d.get("style", "medium")).to_upper(), Style.MEDIUM)
 	p.left_arm = str(d.get("bowls", "right")) == "left" or p.style == Style.LEFT_ARM_SPIN
+	if typeof(d.get("tendencies")) == TYPE_DICTIONARY:
+		p.given_tendencies = d.tendencies
 	var given: Dictionary = d.get("attributes", {})
 	for group in ATTRIBUTES.values():
 		for attr in group:
 			p.attrs[attr] = float(given.get(attr, 8))
+	p.potential = float(d.get("potential", 0.0))
+	if p.potential <= 0.0:
+		p.potential = Development.guess_potential(p)
 	return p
 
 
 ## The inverse of from_dict, used by saves (attributes keep their fractional development).
 func to_dict() -> Dictionary:
-	return {"id": id, "name": name, "country": country, "age": age, "bats": "left" if left_handed else "right",
+	var out := {"id": id, "name": name, "country": country, "age": age, "bats": "left" if left_handed else "right",
 		"bowls": "left" if left_arm else "right", "role": str(Role.keys()[role]).to_lower(),
-		"style": str(Style.keys()[style]).to_lower(), "attributes": attrs.duplicate()}
+		"style": str(Style.keys()[style]).to_lower(), "potential": potential, "attributes": attrs.duplicate()}
+	# Saved whole, so a player's habits stay put as their attributes change.
+	out.tendencies = Tendencies.of(self).duplicate(true)
+	return out
 
 
 func a(attr: String) -> float:

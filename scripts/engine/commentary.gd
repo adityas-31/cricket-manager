@@ -3,6 +3,11 @@ extends RefCounted
 ## Turns a delivery event from MatchEngine into a line of ball-by-ball commentary.
 
 const WIDE := ["wide, sprays it down the leg side", "wide, too far outside off", "wide, the umpire stretches the arms out"]
+## What kind of ball it was, said on some deliveries so the pattern shows.
+const BALL := {"Yorker": ["yorker, ", "right in the blockhole, "], "Full": ["pitched up, ", "full, "],
+	"Good length": ["on a length, "], "Short": ["short, ", "banged in short, "], "Wide line": ["wide of off stump, ", "dragged wide, "]}
+const DOT_TO := {"Yorker": ["dug out, no run", "jammed back to the bowler"], "Short": ["ducks under it", "fended off, no run"],
+	"Wide line": ["left alone outside off", "reaches and misses"], "Full": ["driven straight to the fielder", "defended back down the pitch"]}
 const DOT := ["defended back down the pitch", "beaten outside off!", "pushed to the fielder, no run", "left alone outside off", "dug out, no run", "tucked to the infield, no run"]
 const SINGLE := ["worked %s for a single", "dabbed %s, quick single", "pushed %s and they run one"]
 const TWO := ["placed %s, they come back for two", "two, driven %s and well run"]
@@ -15,6 +20,8 @@ static func describe(e: Dictionary, rng: RandomNumberGenerator) -> String:
 	var lead := "%s to %s, " % [e.bowler.surname(), e.batter.surname()]
 	if e.free_hit:
 		lead = "Free hit. " + lead
+	if e.get("delivery", "") != "" and (not e.wicket.is_empty() or e.delivery != "Good length"):
+		lead += _pick(rng, BALL[e.delivery])
 	var text: String
 	if e.extra == "wd":
 		text = _pick(rng, WIDE)
@@ -58,7 +65,7 @@ static func _runs_text(e: Dictionary, rng: RandomNumberGenerator) -> String:
 			return "finds the gap %s, %s" % [region, "and it races away for FOUR" if e.runs == 4 else "they come back for two"]
 	match int(e.runs):
 		0:
-			return _pick(rng, DOT)
+			return _pick(rng, DOT_TO.get(e.get("delivery", ""), DOT))
 		1:
 			return _pick(rng, SINGLE) % region
 		2:

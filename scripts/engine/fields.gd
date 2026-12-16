@@ -100,6 +100,56 @@ static func zone(angle: float) -> String:
 	return "Midwicket" if side < 70.0 else ("Square leg" if side < 110.0 else "Fine leg")
 
 
+## A random angle inside a zone.
+static func angle_in(zone_name: String, rng: RandomNumberGenerator) -> float:
+	var side := -1.0 if zone_name in ["Midwicket", "Square leg", "Fine leg"] else 1.0
+	match zone_name:
+		"Straight":
+			return rng.randf_range(-20.0, 20.0)
+		"Cover", "Midwicket":
+			return side * rng.randf_range(20.0, 70.0)
+		"Point", "Square leg":
+			return side * rng.randf_range(70.0, 110.0)
+	return side * rng.randf_range(110.0, 165.0)
+
+
+## The captain's tweak for a batter: the fielder covering their least used area moves across
+## to their favourite one, keeping their depth. Slips and other close catchers stay.
+static func tailor(spots: Array, zone_weights: Dictionary) -> Array:
+	var out := spots.map(func(s): return s.duplicate())
+	var need := {}
+	for z in ZONES:
+		need[z] = 0.0
+	var total := 0.0
+	for z in zone_weights:
+		total += zone_weights[z]
+	for z in zone_weights:
+		need[z] = zone_weights[z] / total * out.size()
+	for s in out:
+		need[zone(s[0])] -= 1.0
+	var to: String = ZONES.reduce(func(a, b): return a if need[a] >= need[b] else b)
+	var from := -1
+	for i in out.size():
+		if out[i][1] <= CLOSE or zone(out[i][0]) == to:
+			continue
+		if from < 0 or need[zone(out[i][0])] < need[zone(out[from][0])]:
+			from = i
+	if from < 0 or need[to] < 0.6 or need[zone(out[from][0])] > -0.2:
+		return out
+	# Stand in the widest gap between the fielders already there.
+	var centre: float = {"Straight": 0.0, "Cover": 45.0, "Point": 90.0, "Third man": 135.0, "Midwicket": -45.0,
+		"Square leg": -90.0, "Fine leg": -135.0}[to]
+	var best := centre
+	var widest := -1.0
+	for offset in [-15.0, 0.0, 15.0]:
+		var gap := nearest_gap(out, centre + offset, 0.0, 90.0)
+		if gap > widest:
+			widest = gap
+			best = centre + offset
+	out[from][0] = best
+	return out
+
+
 static func is_off_side(zone_name: String) -> bool:
 	return zone_name in ["Cover", "Point", "Third man"]
 

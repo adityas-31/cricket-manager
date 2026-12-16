@@ -210,9 +210,12 @@ func _show_live() -> void:
 		attrs.add_child(UIKit.label("%s %s" % [pair[0], Scouting.text(s, p, pair[1], key)], 14,
 			UIKit.attr_colour(Scouting.estimate(s, p, pair[1], key))))
 	body.add_child(attrs)
+	if Scouting.habits(s, p) != "":
+		body.add_child(UIKit.wrapped(Scouting.habits(s, p), 13))
 	var known := Scouting.known(s, p)
 	if known < 100.0:
 		var report := UIKit.small_button("Scout Report (%d left)" % s.reports_left, _report.bind(p), s.reports_left <= 0, 180)
+		report.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		report.tooltip_text = "%d%% known. A report shows their exact ratings." % roundi(known)
 		body.add_child(report)
 	body.add_child(UIKit.stat_row("Base price", Transfers.money(l.base)))

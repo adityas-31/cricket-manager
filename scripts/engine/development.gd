@@ -13,6 +13,25 @@ const RETIRE_LATE := 0.9  # 37 and over
 const NAMES_PATH := "res://data/names.json"
 
 
+## How far a player can still go, 0-1: full growth until they're within PEAK_NEAR points of
+## their potential, then less and less.
+const PEAK_NEAR := 1.5
+
+
+static func room_to_grow(p: CricketPlayer) -> float:
+	return clampf((p.potential - Transfers.ability(p)) / PEAK_NEAR, 0.0, 1.0)
+
+
+## A potential for players the database gives none: established players are about at their
+## peak, youngsters have more to come, and a few of them a lot. The same every time.
+static func guess_potential(p: CricketPlayer) -> float:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([p.id, "potential"])
+	var years := maxf(27.0 - p.age, 0.0)
+	var extra := years * rng.randf_range(0.0, 0.42)
+	return minf(Transfers.ability(p) + 0.1 + extra, 19.0)
+
+
 ## Ages a player a year and develops their attributes. avg_rating is their season average
 ## (0 if they didn't play); good seasons help a little.
 static func age_player(p: CricketPlayer, avg_rating: float, rng: RandomNumberGenerator) -> void:
@@ -23,10 +42,13 @@ static func age_player(p: CricketPlayer, avg_rating: float, rng: RandomNumberGen
 			growth = band[1]
 			break
 	var perf := clampf((avg_rating - 6.5) * 0.4, -0.3, 0.5) if avg_rating > 0.0 else 0.0
+	var room := room_to_grow(p)
 	for attr: String in p.attrs:
 		if p.attrs[attr] < 5.0 and growth > 0.0:
 			continue  # skills a player doesn't use don't grow (a batter's bowling, an outfielder's keeping)
 		var delta := growth + perf + rng.randfn(0.0, 0.5)
+		if delta > 0.0:
+			delta *= room
 		if attr in PHYSICAL and p.age >= 30:
 			delta -= 0.3
 		if attr in MENTAL and p.age >= 26:
@@ -38,6 +60,23 @@ static func retires(p: CricketPlayer, rng: RandomNumberGenerator) -> bool:
 	if p.age >= 37:
 		return rng.randf() < RETIRE_LATE
 	return rng.randf() < RETIREMENT.get(p.age, 0.0)
+
+
+## A new player for the auction pool: an uncapped local or an overseas professional, around
+## the given ability. Names come from names.json's by_country, else its shared lists.
+static func newcomer(id: int, rng: RandomNumberGenerator, names: Dictionary, country: String, age: int, level: float) -> CricketPlayer:
+	var own: Dictionary = names.get("by_country", {}).get(country, {})
+	var p := youth_player(id, rng, own if not own.is_empty() else names)
+	p.country = country
+	p.age = age
+	var shift := level - Transfers.ability(p)
+	for attr: String in p.attrs:
+		if p.attrs[attr] >= 6.5 and attr not in ["speed", "aggression"]:
+			p.attrs[attr] = clampf(p.attrs[attr] + shift, 1.0, 20.0)
+	p.potential = 0.0
+	p.potential = guess_potential(p)
+	p.tendencies = {}
+	return p
 
 
 ## A 17-18 year old from the academy: modest now, but young players grow fast. Names come

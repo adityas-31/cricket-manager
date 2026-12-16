@@ -142,7 +142,7 @@ static func _session(s: Season, p: CricketPlayer, session: String, report: Dicti
 	s.condition[p] = clampf(s.condition[p] - info.load, 0.0, 100.0)
 	var attrs := session_attrs(p, s, session)
 	if not attrs.is_empty():
-		var each := GROWTH_PER_SESSION * age_factor(p.age) / attrs.size()
+		var each := GROWTH_PER_SESSION * age_factor(p.age) * Development.room_to_grow(p) / attrs.size()
 		for attr in attrs:
 			p.attrs[attr] = minf(p.attrs[attr] + each, 20.0)
 		report.gains[p] = report.gains.get(p, 0.0) + each * attrs.size()

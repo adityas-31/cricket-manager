@@ -609,14 +609,16 @@ def main():
         if league:  # academies are local
             everyone = pools(by_country[league["host_country"]])
             by_team = {t["name"]: everyone for t in teams}
+            by_country = {c: pools(by_country[c]) for c in chosen[1:]}  # new overseas players later on
         else:
             everyone = pools([r for c in chosen for r in by_country[c]])
             by_team = {c: pools(by_country[c]) for c in chosen}
+            by_country = {}
         args.names_out.write_text(json.dumps({
             "_comment": "Youth name pools from the dataset: per team under by_team, with first/last as the "
                         "fallback for any team not listed. Edit freely.",
             **everyone,
-            "by_team": by_team}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+            "by_team": by_team, "by_country": by_country}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
         print(f"Wrote youth name pools for {len(by_team)} teams to {args.names_out}")
     print("Start a new career in the game to play with this data.")
     return 1 if problems else 0

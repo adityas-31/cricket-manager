@@ -77,10 +77,10 @@ func _build_calendar() -> void:
 	if days.is_empty():
 		_calendar.add_child(UIKit.label("No training days before the next match.", 14, UIKit.TEXT_DIM))
 		return
-	_calendar.add_child(UIKit.grid_header([["Day", 150], ["", 0], ["Morning", 170], ["Afternoon", 170], ["", 64]]))
+	_calendar.add_child(UIKit.grid_header([["Day", 130], ["", 0], ["Morning", 140], ["Afternoon", 140], ["", 64]]))
 	for d in range(days[0], days[1] + 1):
 		var h := UIKit.grid_row(d - days[0])
-		h.add_child(UIKit.grid_cell(s.date_text(d), 150))
+		h.add_child(UIKit.grid_cell(s.date_text(d), 130))
 		h.add_child(UIKit.grid_cell(_day_note(d), 0, UIKit.TEXT_DIM, false, 13))
 		var sessions := Training.sessions_for(s, d)
 		for slot in 2:
@@ -100,15 +100,15 @@ func _day_note(d: int) -> String:
 	var notes := []
 	for f in s.fixtures:
 		if s.involves(f, s.club) and f.day == d - 1:
-			notes.append("Day after match")
+			notes.append("After match")
 		if s.involves(f, s.club) and f.day == d + 1:
-			notes.append("Day before match")
+			notes.append("Match eve")
 	return ", ".join(notes)
 
 
 func _session_picker(d: int, slot: int, sessions: Array) -> OptionButton:
 	var o := OptionButton.new()
-	o.custom_minimum_size.x = 170
+	o.custom_minimum_size.x = 140
 	o.add_theme_font_size_override("font_size", 13)
 	var names := Training.SESSIONS.keys()
 	for i in names.size():

@@ -92,7 +92,7 @@ func _ready() -> void:
 	_defaults = UIKit.content(defaults_card)
 
 	var right := VBoxContainer.new()
-	right.custom_minimum_size.x = 680
+	right.custom_minimum_size.x = 560
 	right.add_theme_constant_override("separation", 12)
 	h.add_child(right)
 	var opposition_card := UIKit.card("Opposition Report")
@@ -179,7 +179,7 @@ func _build_opposition() -> void:
 		for p: CricketPlayer in batters.slice(0, 3):
 			var st: Dictionary = s.stats[p]
 			_opposition.add_child(UIKit.wrapped("%s: %d runs at a strike rate of %d. %s" % [p.name, st.runs,
-				roundi(100.0 * st.runs / maxi(st.balls, 1)), _zone_line(s.zones.get(p, {}))], 13, UIKit.TEXT))
+				roundi(100.0 * st.runs / maxi(st.balls, 1)), _zone_line(s.zones.get(p, {})) + " " + Scouting.habits(s, p)], 13, UIKit.TEXT))
 	var bowlers: Array = opp.squad.filter(func(p): return s.stats[p].bowl_balls > 0)
 	bowlers.sort_custom(func(a, b): return s.stats[a].wickets > s.stats[b].wickets)
 	if not bowlers.is_empty():
@@ -187,7 +187,7 @@ func _build_opposition() -> void:
 		for p: CricketPlayer in bowlers.slice(0, 3):
 			var st: Dictionary = s.stats[p]
 			_opposition.add_child(UIKit.wrapped("%s (%s): %d wickets, economy %.2f. %s" % [p.name, p.style_name(), st.wickets,
-				st.bowl_runs * 6.0 / maxi(st.bowl_balls, 1), _phase_line(s.phases.get(p, {}))], 13, UIKit.TEXT))
+				st.bowl_runs * 6.0 / maxi(st.bowl_balls, 1), _phase_line(s.phases.get(p, {})) + " " + Scouting.habits(s, p)], 13, UIKit.TEXT))
 	var team_zones := {}
 	for p in opp.squad:
 		for z in s.zones.get(p, {}):
@@ -249,7 +249,7 @@ func _build_xi() -> void:
 	var locked: bool = app.match_in_progress()
 	UIKit.clear(_xi)
 	_xi.add_child(_header([["#", 22], ["", 16], ["Player", 0], ["Bat", 36], ["Bowl", 38], ["Cond", 46], ["Form", 40],
-		["Status", 84], ["Role", 140], ["", 56]]))
+		["", 60], ["Role", 124], ["", 52]]))
 	for i in team.players.size():
 		var p: CricketPlayer = team.players[i]
 		var h := _row(i)
@@ -288,7 +288,7 @@ func _build_reserves() -> void:
 	var s: Season = app.season
 	UIKit.clear(_reserves)
 	_reserves.add_child(_header([["", 16], ["Player", 0], ["Bat", 36], ["Bowl", 38], ["Cond", 46], ["Form", 40],
-		["Status", 84], ["", 56]]))
+		["", 60], ["", 52]]))
 	var bench := team.reserves()
 	bench.sort_custom(func(a, b): return maxf(a.batting_rating(), a.bowling_rating()) > maxf(b.batting_rating(), b.bowling_rating()))
 	var full := team.players.size() >= CricketTeam.XI_SIZE
@@ -359,12 +359,12 @@ func _player_cells(h: HBoxContainer, p: CricketPlayer, s: Season) -> void:
 	var status := ""
 	var colour := UIKit.TEXT_DIM
 	if s.is_injured(p):
-		status = "Injured %dd" % s.injury_days(p)
+		status = "Inj %dd" % s.injury_days(p)
 		colour = UIKit.NEGATIVE
 	elif cond < Selection.TIRED:
 		status = "Tired"
 		colour = UIKit.WARNING
-	h.add_child(_cell(status, 84, colour, false, 13))
+	h.add_child(_cell(status, 60, colour, false, 12))
 
 
 # --- selection changes (buttons and drag and drop) -----------------------------------
@@ -454,16 +454,16 @@ func _build_plan() -> void:
 	var team: CricketTeam = app.club
 	var bowlers := team.squad.filter(func(p): return not p.is_keeper() and (p in team.players or Selection.is_bowling_option(p)))
 	bowlers.sort_custom(func(a, b): return a.bowling_rating() > b.bowling_rating())
-	_plan.add_child(_header([["Bowler", 0], ["Type", 104], ["Bowl", 38], ["Acc", 34], ["Var", 34], ["Sta", 34], ["Role", 140]]))
+	_plan.add_child(_header([["Bowler", 0], ["Type", 92], ["Bowl", 38], ["Acc", 32], ["Var", 32], ["Sta", 32], ["Role", 124]]))
 	for i in bowlers.size():
 		var p: CricketPlayer = bowlers[i]
 		var h := _row(i)
 		var in_xi: bool = p in team.players
 		h.add_child(_cell(p.name + ("" if in_xi else "  (res)"), 0, UIKit.TEXT if in_xi else UIKit.TEXT_DIM))
-		h.add_child(_cell(p.style_name(), 104, UIKit.TEXT_DIM))
+		h.add_child(_cell(p.style_name(), 92, UIKit.TEXT_DIM, false, 12))
 		h.add_child(_cell("%d" % roundi(p.bowling_rating()), 38, UIKit.attr_colour(p.bowling_rating()), true))
 		for attr in ["accuracy", "variation", "stamina"]:
-			h.add_child(_cell("%d" % roundi(p.a(attr)), 34, UIKit.attr_colour(p.a(attr)), true))
+			h.add_child(_cell("%d" % roundi(p.a(attr)), 32, UIKit.attr_colour(p.a(attr)), true))
 		h.add_child(_role_picker(Tactics.BOWL_ROLES, Tactics.bowl_role(team, p), func(role): team.bowl_roles[p] = role))
 		_plan.add_child(h.get_parent())
 	var actions := HBoxContainer.new()
@@ -525,7 +525,7 @@ func _action_button(text: String, disabled: bool, action: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.disabled = disabled
-	b.custom_minimum_size.x = 56
+	b.custom_minimum_size.x = 52
 	b.add_theme_font_size_override("font_size", 12)
 	b.pressed.connect(action)
 	return b
@@ -533,7 +533,7 @@ func _action_button(text: String, disabled: bool, action: Callable) -> Button:
 
 func _role_picker(roles: Dictionary, current: String, apply: Callable) -> OptionButton:
 	var o := OptionButton.new()
-	o.custom_minimum_size.x = 140
+	o.custom_minimum_size.x = 124
 	o.add_theme_font_size_override("font_size", 13)
 	var keys := roles.keys()
 	for i in keys.size():

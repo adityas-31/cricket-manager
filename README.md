@@ -332,6 +332,12 @@ their academies.
   first have done at the venue, their likely XI with scouted ratings and season figures, their
   top three batters and where they score (zones from every match this season), their top
   three bowlers and which phase they bowl in, and which side of the field they hit to.
+- **Potential** (`development.gd`): each player has a ceiling. Growth, from age and from
+  training, slows as they near it; scouts say who has more to come. Set `potential` (1-20) in
+  `teams.json` or let the game work one out.
+- **New players**: every year uncapped locals and overseas professionals join the auction
+  pool (names from `names.json`'s `by_country`), and free agents nobody signs drift away, so
+  long careers don't run dry. `tests/long_run.gd` checks the league's level holds over years.
 - **The auction** (`auction.gd`, Auction screen), IPL style, between every two seasons:
   - *Retention*: AI clubs release down to 15 players, plus anyone paid over 1.6x their fair
     salary. You can release players into the pool, or re-sign your own out-of-contract players
@@ -375,6 +381,7 @@ scripts/engine/              Simulation, no UI code
   selection.gd               Assistant XI picks, injury cover, selection warnings
   transfers.gd               Values, wages, bids, AI offers, renewals, starting finances
   auction.gd                 The auction between seasons: pool, lots, purses, AI bidding
+  tendencies.gd              Batters' areas, strengths and weaknesses; bowlers' mixes
   scouting.gd                What the club knows about each player; scouts and reports
   development.gd             Ageing, attribute growth and decline, retirement, youth players
   match_format.gd            T20 / ODI rules, phases, batting tempo
@@ -414,6 +421,8 @@ tests/
   season_test.gd             Plays two seasons; checks table, play-offs, transfers, the
                              rollover between them, and save/load
   engine_test.gd             Super overs, DRS, manager choices, fields, handedness matchups
+  long_run.gd                Eight seasons with auctions: is the league's talent steady?
+  screenshots.gd             Saves a picture of every screen (needs a display)
   ui_smoke.gd                Plays fixtures through Continue (Tactics, Start Match, innings
                              break, report, Done), uses drag and drop, training, the match
                              controls and review prompts, and opens every screen/tab
@@ -445,6 +454,16 @@ bowled, lbw, stumped and run out.
   matters: boundary riders near a shot can cut off fours and catch sixes on the rope, ring
   fielders stop singles, gaps turn ones into twos, close catchers turn edges into wickets, and
   catches go to where a fielder actually stands.
+- **Habits** (`tendencies.gd`): every batter has favourite scoring areas, a delivery they
+  punish and one that troubles them (yorker, full, good length, short, wide line), and every
+  bowler has their own mix. Where the ball goes depends on both, so fields, wagon wheels and
+  scouting mean something. Set what to bowl to each batter under "TO <batter>" in the
+  Instructions; bowling to a weakness costs them about 10-20% of their average, bowling to a
+  strength hands it back and more. The imported data has no shot directions, so habits are
+  invented from each player's id and ratings; set your own with "tendencies" in `teams.json`.
+  Scouts find out a player's habits at 60% known.
+- **AI captains** bowl to a batter's weakness and move a fielder to their favourite area once
+  they've faced 15 balls, and send messages of their own.
 - **Captain's choice** follows the phase: Balanced in the powerplay, Middle overs (no slip,
   four back) after it, Death at the end, Attacking or Defensive with those approaches. The
   Field picker shows which one the captain is using.

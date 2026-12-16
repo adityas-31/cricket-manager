@@ -168,6 +168,8 @@ func _show_deal(box: VBoxContainer) -> void:
 	box.add_child(UIKit.stat_row("Batting  ·  bowling", "%s  ·  %s" % [Scouting.text(s, p, p.batting_rating(), "bat"),
 		Scouting.text(s, p, p.bowling_rating(), "bowl")]))
 	box.add_child(UIKit.stat_row("Scouted", "%d%%" % roundi(known), UIKit.POSITIVE if known >= 100.0 else UIKit.TEXT_DIM))
+	if Scouting.habits(s, p) != "":
+		box.add_child(UIKit.wrapped(Scouting.habits(s, p), 13))
 	var watching: bool = s.scouting.any(func(t): return t.get("player") == p)
 	if known < 100.0:
 		var scout := UIKit.small_button("Scouting..." if watching else "Send a Scout", _scout.bind(p), watching, 140)

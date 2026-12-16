@@ -3,6 +3,36 @@ extends RefCounted
 ## On-field decisions: how hard to bat, and who bowls the next over.
 
 
+## Balls a batter has to face before a captain works them out.
+const READ_BALLS := 15
+
+
+## The delivery a captain tells the bowlers to aim for: a set batter's weakness.
+static func plan_for(batter_entry: Dictionary) -> String:
+	return Tendencies.of(batter_entry.player).weak if batter_entry.balls >= READ_BALLS else ""
+
+
+## The touchline message an AI side sends before this over, or "".
+static func message(inn: Innings, fmt: MatchFormat, states: Dictionary, batting: bool) -> String:
+	var phase := inn.phase(fmt)
+	var part := inn.partnership()
+	if batting:
+		if inn.pressure >= 45.0:
+			return "Settle down"
+		if phase == "death" and inn.wickets <= 6:
+			return "Lift the tempo"
+		if phase == "middle" and states[inn.striker.player].intent < 0.0 and part.balls >= 18:
+			return "Rotate the strike"
+		return ""
+	if phase == "death":
+		return "Yorkers"
+	if part.runs >= 45:
+		return "Attack the stumps"
+	if inn.legal_balls >= 24 and inn.run_rate() >= fmt.par_rate + 2.5:
+		return "Dry it up"
+	return ""
+
+
 ## Batting intent from -1 (survive) to 1 (all-out attack).
 static func intent(inn: Innings, fmt: MatchFormat, batter_entry: Dictionary) -> float:
 	var batter: CricketPlayer = batter_entry.player

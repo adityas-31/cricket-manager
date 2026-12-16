@@ -22,6 +22,8 @@ const AUCTION_REPORTS := 6
 const MAX_SPREAD := 8.0
 ## Knowledge at which a scout files a report.
 const REPORT_AT := 90.0
+## Knowledge at which you know a player's habits (see Tendencies).
+const HABITS_AT := 60.0
 
 
 static func known(s: Season, p: CricketPlayer) -> float:
@@ -59,6 +61,19 @@ static func ability_estimate(s: Season, p: CricketPlayer) -> float:
 	var bat := estimate(s, p, p.batting_rating(), "bat")
 	var bowl := estimate(s, p, p.bowling_rating(), "bowl")
 	return maxf(bat, bowl) + maxf(minf(bat, bowl) - 8.0, 0.0) * 0.3 + (0.5 if p.is_keeper() else 0.0)
+
+
+## What the club knows about a player's habits ("" until they're known well enough).
+static func habits(s: Season, p: CricketPlayer) -> String:
+	if known(s, p) < HABITS_AT:
+		return ""
+	var future := ""
+	if Development.room_to_grow(p) >= 0.6 and p.age <= 25:
+		future = " Could become a star." if p.potential >= 16.0 else (" Has plenty more to come." if p.potential >= 14.0 else " Still improving.")
+	var bowls := Selection.is_bowling_option(p)
+	if bowls and p.role == CricketPlayer.Role.BOWLER:
+		return Tendencies.bowling_text(p) + future
+	return Tendencies.batting_text(p) + (" " + Tendencies.bowling_text(p) if bowls else "") + future
 
 
 ## A new career: the league's players are half known from TV, the rest barely.
@@ -138,6 +153,6 @@ static func auction_report(s: Season, p: CricketPlayer) -> String:
 
 static func _report(s: Season, p: CricketPlayer) -> void:
 	var verdict := "a star" if Transfers.ability(p) >= 16.0 else ("a strong player" if Transfers.ability(p) >= 13.5 else "a squad player")
-	s.add_news("Scout report: %s" % p.name, "%s, %d, %s. Batting %d, bowling %d: %s. Value %s." % [p.style_name(), p.age,
+	s.add_news("Scout report: %s" % p.name, "%s, %d, %s. Batting %d, bowling %d: %s. Value %s. %s" % [p.style_name(), p.age,
 		str(CricketPlayer.Role.keys()[p.role]).capitalize().to_lower(), roundi(p.batting_rating()), roundi(p.bowling_rating()),
-		verdict, Transfers.money(Transfers.value(p, s))])
+		verdict, Transfers.money(Transfers.value(p, s)), habits(s, p)])

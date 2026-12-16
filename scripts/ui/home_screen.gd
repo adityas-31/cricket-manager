@@ -92,9 +92,9 @@ func _fill_next() -> void:
 		_next.add_child(warn)
 	if f.day == s.day:
 		var go := Button.new()
-		go.text = "Go to Match Day"
+		go.text = "Pick Your Team"
 		go.theme_type_variation = "AccentButton"
-		go.pressed.connect(app.show_screen.bind("match"))
+		go.pressed.connect(app.advance)
 		_next.add_child(go)
 	else:
 		_next.add_child(UIKit.label("In %d days" % (f.day - s.day), 12, UIKit.TEXT_DIM))

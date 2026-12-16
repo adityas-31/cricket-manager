@@ -8,6 +8,7 @@ extends RefCounted
 ##
 ## Effects, all optional: "intent" nudges the batters' intent; "w" multiplies the delivery
 ## outcome weights (see DeliveryModel.BASE); "wide"/"noball" multiply those chances;
+## "pull" makes the bowlers send down more of some deliveries (see Tendencies);
 ## "pressure" and "confidence" change the meters once, when the message is sent; "bowler"
 ## ties a batting message to the bowler on at the time; "sledge" fires up a composed striker
 ## instead of rattling him.
@@ -19,7 +20,7 @@ const REPEAT_FACTOR := 0.6
 const SLEDGE_COMPOSURE := 14.0
 
 const MESSAGES := {
-	"Rotate the strike": {"side": "bat", "intent": -0.15, "w": {"0": 0.85, "1": 1.15, "2": 1.1, "4": 0.92, "6": 0.85},
+	"Rotate the strike": {"side": "bat", "intent": -0.15, "w": {"0": 0.85, "1": 1.15, "2": 1.1, "4": 0.92, "6": 0.85, "W": 0.88},
 		"desc": "Work the ones and twos: fewer dots, fewer boundaries, less risk."},
 	"Take him on": {"side": "bat", "intent": 0.4, "bowler": true,
 		"desc": "Go after the bowler on now: more boundaries off him, and more risk."},
@@ -29,13 +30,13 @@ const MESSAGES := {
 		"desc": "Calm things after a wobble: eases the pressure and lifts the batters' confidence."},
 	"Lift the tempo": {"side": "bat", "intent": 0.25, "w": {"2": 1.25},
 		"desc": "Push on: more intent and harder running between the wickets."},
-	"Attack the stumps": {"side": "bowl", "w": {"W": 1.12, "1": 1.05, "4": 1.06},
+	"Attack the stumps": {"side": "bowl", "pull": {"Yorker": 1.5, "Full": 1.8}, "w": {"W": 1.25, "1": 1.05, "4": 1.06},
 		"desc": "Full and straight: more bowled and lbw, but runs off the pads."},
-	"Dry it up": {"side": "bowl", "w": {"0": 1.1, "4": 0.82, "6": 0.82, "W": 0.88}, "wide": 1.3,
+	"Dry it up": {"side": "bowl", "pull": {"Wide line": 4.0}, "w": {"0": 1.05, "4": 0.86, "6": 0.82, "W": 0.88}, "wide": 1.3,
 		"desc": "Wide outside off: fewer boundaries, fewer wickets, a few more wides."},
-	"Short-ball plan": {"side": "bowl", "w": {"W": 1.15, "4": 1.08, "6": 1.25}, "noball": 1.6,
+	"Short-ball plan": {"side": "bowl", "pull": {"Short": 4.0}, "w": {"W": 1.15, "4": 1.08, "6": 1.25}, "noball": 1.6,
 		"desc": "Bouncers: catches in the deep, but sixes and no-balls too."},
-	"Yorkers": {"side": "bowl", "w": {"6": 0.75, "4": 0.95, "W": 1.05, "0": 1.05}, "wide": 1.25,
+	"Yorkers": {"side": "bowl", "pull": {"Yorker": 5.0}, "w": {"6": 0.85, "4": 0.95, "W": 1.05, "0": 1.05}, "wide": 1.25,
 		"desc": "Aim at the toes: hard to hit for six, but miss and it's a full toss or a wide."},
 	"Get in his ear": {"side": "bowl", "pressure": 10.0, "sledge": true,
 		"desc": "Chirp the striker: raises the pressure. A composed batter may feed off it."},
@@ -55,6 +56,10 @@ static func scaled(name: String, factor: float) -> Dictionary:
 	var m: Dictionary = MESSAGES[name]
 	var out := {"intent": m.get("intent", 0.0) * factor, "w": {},
 		"wide": 1.0 + (m.get("wide", 1.0) - 1.0) * factor, "noball": 1.0 + (m.get("noball", 1.0) - 1.0) * factor}
+	var pull: Dictionary = m.get("pull", {})
+	out.pull = {}
+	for k in pull:
+		out.pull[k] = 1.0 + (pull[k] - 1.0) * factor
 	var w: Dictionary = m.get("w", {})
 	for k in w:
 		out.w[k] = 1.0 + (w[k] - 1.0) * factor

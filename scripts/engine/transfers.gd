@@ -41,7 +41,7 @@ static func money(amount: float) -> String:
 ## {div, prefix, suffix}: shown value = amount / div.
 static func money_entry() -> Dictionary:
 	if currency == "INR":
-		return {"div": 100000.0 / RUPEES_PER_UNIT, "prefix": "", "suffix": "L"}
+		return {"div": 10000000.0 / RUPEES_PER_UNIT, "prefix": "", "suffix": "cr"}
 	return {"div": 1000.0, "prefix": "£", "suffix": "k"}
 
 

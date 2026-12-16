@@ -33,6 +33,10 @@ const PRIZE_REST := 200000
 const KEEP_RANK := 16
 ## AI clubs top up from free agency to this many players between seasons.
 const AI_SQUAD_TARGET := 18
+## New players a year beyond the places to fill, and overseas players a club for the league to hold.
+const POOL_SPARE := 12
+const UNSIGNED_KEPT := 24  # free agents who stay in the game from one year to the next
+const OVERSEAS_AIM := 6
 const WEEKDAYS := ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -633,6 +637,7 @@ func start_next_season() -> bool:
 	var expired := _expire_contracts()
 	_retire_and_develop()
 	_youth_intake()
+	_new_players(expired)
 	_reset_for(year + 1)
 	Auction.open(self, expired)
 	save()
@@ -768,7 +773,9 @@ func _expire_contracts() -> Array:
 			if t != club and ranked.find(p) < KEEP_RANK and p.age < 34:
 				contracts[p] = {"wage": Transfers.wage_demand(p, self), "until": year + Transfers.demand_years(p)}
 				continue
+			var known := Scouting.known(self, p)
 			_remove_player(p)
+			knowledge[p] = known  # you don't forget a player because the contract ran out
 			free_agents.append(p)
 			if t == club:
 				left.append(p)
@@ -798,6 +805,36 @@ func _youth_intake() -> void:
 	for t: CricketTeam in teams:
 		if t.squad.size() < Transfers.SQUAD_MAX:
 			_academy_player(t, names, "Youth intake")
+
+
+## New professionals for the auction pool, so the league doesn't run out of players as the
+## first generation retires: enough to fill every squad with some to spare, and enough
+## overseas players to keep the clubs' quota competitive.
+func _new_players(expired: Array) -> void:
+	var names := Development.load_names()
+	var places := 0
+	var overseas := 0
+	for t: CricketTeam in teams:
+		places += maxi(Auction.AI_TARGET + 1 - t.squad.size(), 0)
+		overseas += overseas_count(t.squad)
+	overseas += overseas_count(free_agents)
+	var abroad: Array = names.get("by_country", {}).keys().filter(func(c): return c != host_country)
+	# Players nobody has wanted drift out of the professional game.
+	free_agents.sort_custom(func(a, b): return Transfers.ability(a) > Transfers.ability(b))
+	for p in free_agents.slice(UNSIGNED_KEPT):
+		if not p in expired:
+			_remove_player(p)
+	var want := maxi(places + POOL_SPARE - free_agents.size(), POOL_SPARE)
+	var from_abroad := 0
+	if host_country != "" and not abroad.is_empty():
+		from_abroad = clampi(teams.size() * OVERSEAS_AIM - overseas, 2, want)
+	for i in want:
+		var foreign := i < from_abroad
+		var country: String = abroad[rng.randi_range(0, abroad.size() - 1)] if foreign else host_country
+		var level := clampf(rng.randfn(13.2 if foreign else 11.4, 1.5), 9.0, 17.5)
+		free_agents.append(Development.newcomer(next_player_id, rng, names, country, rng.randi_range(19, 29), level))
+		next_player_id += 1
+	GameLog.event("new_players", {"total": want, "overseas": from_abroad})
 
 
 ## Promotes a youngster from a club's academy into its squad.

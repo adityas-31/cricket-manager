@@ -83,6 +83,7 @@ static func open(s: Season, expired: Array) -> void:
 
 
 static func _release(s: Season, t: CricketTeam, p: CricketPlayer) -> void:
+	s.knowledge[p] = Scouting.known(s, p)
 	t.squad.erase(p)
 	t.players.erase(p)
 	t.bat_roles.erase(p)

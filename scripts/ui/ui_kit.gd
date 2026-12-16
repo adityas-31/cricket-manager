@@ -347,7 +347,7 @@ static func grid_header(columns: Array) -> Control:
 	var h := grid_row(0)
 	h.get_parent().add_theme_stylebox_override("panel", flat(PANEL_HEADER.darkened(0.15), 0, 10, 5))
 	for c in columns:
-		h.add_child(grid_cell(str(c[0]).to_upper(), c[1], TEXT_DIM, c[1] > 0 and c[1] < 50, 11))
+		h.add_child(grid_cell(str(c[0]).to_upper(), c[1], TEXT_DIM, c[1] > 0 and c[1] <= 80, 11))
 	return h.get_parent()
 
 

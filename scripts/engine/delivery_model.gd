@@ -34,11 +34,12 @@ const MIXED_PAIR_PENALTY := 0.3
 ## bowler_state ({condition, confidence}), pressure (0-100), bowling_approach (0-2).
 ## Optional: field (spots, see Fields; without one the field has no effect), mixed_pair
 ## (a left-right batting partnership, which disrupts the bowler's line), and bat_message /
-## bowl_message (running touchline messages, see Touchline.scaled).
+## bowl_message (running touchline messages, see Touchline.scaled), and plan (the delivery the
+## bowler is told to aim for, see Tendencies).
 ## Returns {extra ("", "wd", "nb"), extra_runs, runs, legal, boundary, wicket ({} or
 ## {kind, fielder?, non_striker?}), dropped (fielder or null), missed_stumping, angle, distance,
 ## region, fielded ("" or how the field changed the ball: "cut off", "rope catch", "gap",
-## "stopped"), appeal ({} or {kind, given_out, truly_out}: a reviewable umpire's call)}.
+## "stopped"), delivery (a Tendencies.DELIVERIES name), appeal ({} or {kind, given_out, truly_out}: a reviewable umpire's call)}.
 static func bowl(rng: RandomNumberGenerator, ctx: Dictionary) -> Dictionary:
 	var batter: CricketPlayer = ctx.batter
 	var bowler: CricketPlayer = ctx.bowler
@@ -57,7 +58,7 @@ static func bowl(rng: RandomNumberGenerator, ctx: Dictionary) -> Dictionary:
 	var result := {
 		"extra": "", "extra_runs": 0, "runs": 0, "legal": true, "boundary": false,
 		"wicket": {}, "dropped": null, "missed_stumping": false,
-		"angle": 0.0, "distance": 0.0, "region": "", "fielded": "", "appeal": {},
+		"angle": 0.0, "distance": 0.0, "region": "", "fielded": "", "appeal": {}, "delivery": "",
 	}
 	var spots: Array = ctx.get("field", [])
 	var bat_msg: Dictionary = ctx.get("bat_message", {})
@@ -75,6 +76,9 @@ static func bowl(rng: RandomNumberGenerator, ctx: Dictionary) -> Dictionary:
 		result.extra = "nb"
 		result.extra_runs = 1
 		result.legal = false
+
+	var plan: String = ctx.get("plan", "")
+	result.delivery = Tendencies.delivery(rng, bowler, plan, bowl_msg.get("pull", {}))
 
 	# Free hits and no-balls can't produce a dismissal, so the batter swings freely.
 	var protected: bool = result.extra == "nb" or ctx.free_hit
@@ -109,6 +113,9 @@ static func bowl(rng: RandomNumberGenerator, ctx: Dictionary) -> Dictionary:
 		2:  # attacking: full and at the stumps
 			w["W"] *= 1.1
 			w["1"] *= 0.97
+	var ball := Tendencies.outcome_weights(batter, result.delivery, plan == result.delivery)
+	for k in ball:
+		w[k] *= ball[k]
 	for msg in [bat_msg, bowl_msg]:
 		var mult: Dictionary = msg.get("w", {})
 		for k in mult:
@@ -125,7 +132,7 @@ static func bowl(rng: RandomNumberGenerator, ctx: Dictionary) -> Dictionary:
 	else:
 		result.runs = int(pick)
 		result.boundary = pick == "4" or pick == "6"
-	_place_shot(rng, result, intent, spots)
+	_place_shot(rng, result, intent, spots, batter)
 	if not spots.is_empty():
 		_apply_field(rng, ctx, result, spots)
 	_umpire(rng, ctx, result)
@@ -274,13 +281,10 @@ static func _resolve_wicket(rng: RandomNumberGenerator, ctx: Dictionary, intent:
 
 ## Picks where the ball went. Angles are degrees from straight down the ground,
 ## positive to the off side of a right-hander.
-static func _place_shot(rng: RandomNumberGenerator, result: Dictionary, intent: float, spots: Array) -> void:
+static func _place_shot(rng: RandomNumberGenerator, result: Dictionary, intent: float, spots: Array, batter: CricketPlayer) -> void:
 	var runs: int = result.runs
 	var kind: String = result.wicket.get("kind", "")
-	var angle := rng.randfn(0.0, 70.0)
-	if runs == 6 or (runs == 4 and intent > 0.5):
-		angle = rng.randfn(-25.0, 45.0)  # big hits favour the leg side
-	angle = wrapf(angle, -180.0, 180.0)
+	var angle := Tendencies.shot_angle(rng, batter, result.delivery, runs == 6 or (runs == 4 and intent > 0.5))
 
 	var distance: float
 	if kind in ["bowled", "lbw", "stumped"] or result.missed_stumping:
@@ -290,7 +294,7 @@ static func _place_shot(rng: RandomNumberGenerator, result: Dictionary, intent: 
 		angle = 180.0 - absf(rng.randfn(0.0, 15.0))
 		distance = 18.0
 	elif (kind == "caught" or result.dropped != null) and not spots.is_empty():
-		var spot: Array = spots[rng.randi_range(0, spots.size() - 1)]  # to where a fielder stands
+		var spot: Array = _nearest_of(spots, angle, rng)  # to a fielder where the batter was aiming
 		angle = spot[0]
 		distance = spot[1]
 	elif kind == "caught" or result.dropped != null:
@@ -305,6 +309,13 @@ static func _place_shot(rng: RandomNumberGenerator, result: Dictionary, intent: 
 	result.angle = angle
 	result.distance = distance
 	result.region = region_name(angle, runs == 6)
+
+
+## One of the two fielders nearest a direction.
+static func _nearest_of(spots: Array, angle: float, rng: RandomNumberGenerator) -> Array:
+	var sorted := spots.duplicate()
+	sorted.sort_custom(func(a, b): return Fields.angle_gap(angle, a[0]) < Fields.angle_gap(angle, b[0]))
+	return sorted[0 if sorted.size() < 2 or rng.randf() < 0.7 else 1]
 
 
 static func region_name(angle: float, aerial: bool) -> String:

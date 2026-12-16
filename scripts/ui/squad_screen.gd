@@ -92,6 +92,7 @@ func _show_profile(p: CricketPlayer) -> void:
 		" (overseas)" if s0.is_overseas(p) else "", _role_name(p), p.style_name(), p.age,
 		Transfers.money(Transfers.value(p, s0)), Transfers.money(s0.contracts[p].wage), s0.contracts[p].until], 13, UIKit.TEXT_DIM))
 
+	_profile.add_child(UIKit.wrapped(Scouting.habits(s0, p), 13, UIKit.TEXT))
 	var groups := GridContainer.new()
 	groups.columns = 2
 	groups.add_theme_constant_override("h_separation", 26)

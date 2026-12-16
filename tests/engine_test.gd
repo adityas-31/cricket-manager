@@ -17,6 +17,7 @@ func _init() -> void:
 	_test_fields()
 	_test_matchups(teams)
 	_test_messages(teams)
+	_test_tendencies(teams)
 	print("FAILURES: %d" % _failures if _failures else "ALL CHECKS PASSED")
 	quit(1 if _failures else 0)
 
@@ -69,8 +70,50 @@ func _test_reviews(teams: Array) -> void:
 	_check(reviews > 0 and overturned > 0, "reviews happen and some succeed")
 
 
+## Batters score where they like to, bowling to a weakness works and to a strength backfires,
+## a captain's tailored field covers the favourite area, and habits survive a save.
+func _test_tendencies(teams: Array) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9
+	var batter: CricketPlayer = teams[0].players[0]
+	var bowler: CricketPlayer = teams[1].squad.filter(func(p): return Selection.is_bowling_option(p))[0]
+	var t := Tendencies.of(batter)
+	_check(t.strong != t.weak, "strength and weakness differ")
+	var results := {}
+	for plan in ["", t.weak, t.strong]:
+		var runs := 0.0
+		var outs := 0.0
+		var by_zone := {}
+		for i in 12000:
+			var r := DeliveryModel.bowl(rng, {"batter": batter, "batter_balls": 20, "bowler": bowler, "intent": 0.2,
+				"phase": "middle", "pitch": "balanced", "progress": 0.5, "fielding": teams[1], "free_hit": false, "plan": plan})
+			runs += r.runs
+			outs += 0.0 if r.wicket.is_empty() else 1.0
+			if r.runs > 0 and r.distance > 0.0:
+				var z := Fields.zone(r.angle)
+				by_zone[z] = by_zone.get(z, 0) + 1
+		results[plan] = {"avg": runs / outs, "zones": by_zone}
+	var zones: Dictionary = results[""].zones
+	var top: String = zones.keys().reduce(func(a, b): return a if zones[a] >= zones[b] else b)
+	_check(top in Tendencies.favourite_zones(batter, 3), "%s scores most in a favourite area (%s)" % [batter.name, top])
+	_check(results[t.weak].avg < results[""].avg, "bowling to a weakness works")
+	_check(results[t.strong].avg > results[t.weak].avg * 1.2, "bowling to a strength backfires")
+	print("%s: average %.1f normally, %.1f against %s (weak), %.1f against %s (strong)" % [batter.name, results[""].avg,
+		results[t.weak].avg, t.weak, results[t.strong].avg, t.strong])
+	var leg := {"Straight": 0.1, "Cover": 0.05, "Point": 0.05, "Third man": 0.05, "Midwicket": 0.6, "Square leg": 0.1, "Fine leg": 0.05}
+	var before: Array = Fields.PRESETS["Middle overs"]
+	var after := Fields.tailor(before, leg)
+	var covering := func(f): return f.filter(func(x): return Fields.zone(x[0]) == "Midwicket").size()
+	_check(after.size() == 9 and covering.call(after) == covering.call(before) + 1, "the captain moves a fielder to the batter's side")
+	var copy := CricketPlayer.from_dict(JSON.parse_string(JSON.stringify(batter.to_dict())))
+	_check(Tendencies.of(copy).weak == t.weak and is_equal_approx(Tendencies.of(copy).zones.Cover, t.zones.Cover), "habits survive a save")
+	var custom := CricketPlayer.from_dict({"id": 5, "tendencies": {"strong": "Short", "weak": "Yorker", "zones": {"Cover": 4.0}}})
+	_check(Tendencies.of(custom).weak == "Yorker" and Tendencies.favourite_zones(custom, 1)[0] == "Cover", "the database can set habits")
+
+
 func _test_messages(teams: Array) -> void:
 	var e := MatchEngine.new(teams[0], teams[1], MatchFormat.t20(), "balanced", 5)
+	e.ai_messages = false
 	var inn := e.current()
 	var bat: CricketTeam = inn.batting_team
 	var bowl: CricketTeam = inn.bowling_team
@@ -92,7 +135,7 @@ func _test_messages(teams: Array) -> void:
 
 	# Effect sizes: a first innings with one side sending the same message whenever it can.
 	var base := _innings_with("", "bowl")
-	print("Messages (120 first innings each; runs, wickets): none %.1f, %.2f" % [base.runs, base.wickets])
+	print("Messages (300 first innings each; runs, wickets): none %.1f, %.2f" % [base.runs, base.wickets])
 	var results := {}
 	for name in Touchline.MESSAGES:
 		var side: String = "bat" if Touchline.MESSAGES[name].side == "bat" else "bowl"
@@ -110,8 +153,9 @@ func _innings_with(message: String, side: String) -> Dictionary:
 	var teams := CricketTeam.load_all("res://data/teams.json")
 	var runs := 0.0
 	var wickets := 0.0
-	for seed in 120:
+	for seed in 300:
 		var e := MatchEngine.new(teams[0], teams[1], MatchFormat.t20(), "balanced", 1000 + seed)
+		e.ai_messages = false
 		var inn := e.current()
 		var team: CricketTeam = inn.batting_team if side == "bat" else inn.bowling_team
 		while e.current() == inn and not e.finished:
@@ -121,7 +165,7 @@ func _innings_with(message: String, side: String) -> Dictionary:
 			e.bowl_ball()
 		runs += inn.runs
 		wickets += inn.wickets
-	return {"runs": runs / 120.0, "wickets": wickets / 120.0}
+	return {"runs": runs / 300.0, "wickets": wickets / 300.0}
 
 
 func _test_manager_choices(teams: Array) -> void:
