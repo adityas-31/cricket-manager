@@ -88,7 +88,12 @@ func _init(home: CricketTeam, away: CricketTeam, fmt: MatchFormat, pitch_type :=
 		rng.randomize()
 
 	toss_winner = teams[rng.randi_range(0, 1)]
-	call_toss(rng.randf() < (0.7 if pitch == "flat" else 0.4) - dew * 0.5)
+	call_toss(captains_toss(rng))
+
+
+## Whether a captain who wins the toss bats first.
+func captains_toss(coin: RandomNumberGenerator) -> bool:
+	return coin.randf() < (0.7 if pitch == "flat" else 0.4) - dew * 0.5
 
 
 ## What the toss winner does. The manager can change the captain's call before the first ball.

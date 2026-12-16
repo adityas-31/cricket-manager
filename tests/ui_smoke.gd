@@ -199,6 +199,7 @@ func _process(_delta: float) -> bool:
 	var listed: CricketPlayer = club.reserves()[0]
 	season.listed[listed] = true
 	var buyer: CricketTeam = season.teams.filter(func(t): return t != club)[0]
+	season.offers = season.offers.filter(func(o): return o.player != listed)  # real bids may be in already
 	season.offers.append({"player": listed, "from": buyer, "fee": 50000, "day": season.day, "status": "pending"})
 	market._view = "Bids for Us"
 	market.on_shown()

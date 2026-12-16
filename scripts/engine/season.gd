@@ -358,6 +358,10 @@ func start_match(f: Dictionary) -> MatchEngine:
 	var sky := weather(f)
 	var fmt := format if sky.overs == format.overs else MatchFormat.shortened(sky.overs)
 	var e := MatchEngine.new(f.home, f.away, fmt, f.home.home_pitch, -1, sky.dew)
+	var coin := RandomNumberGenerator.new()  # the same toss however often the match is set up
+	coin.seed = hash([year, f.day, f.home.name, "toss"])
+	e.toss_winner = e.teams[coin.randi_range(0, 1)]
+	e.call_toss(e.captains_toss(coin))
 	for t: CricketTeam in e.teams:
 		for p in t.players:
 			e.states[p].condition = condition[p]

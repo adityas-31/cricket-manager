@@ -84,7 +84,7 @@ func on_continue() -> void:
 func on_shown() -> void:
 	var today: Dictionary = app.season.user_fixture_today()
 	if not today.is_empty() and today.result.is_empty():
-		if fixture.is_empty() or fixture.id != today.id:
+		if fixture.is_empty() or fixture.id != today.id or not in_progress():  # set up again with today's XI
 			_start_fixture(today)
 	elif engine == null or (not fixture.is_empty() and fixture.day != app.season.day) \
 			or (fixture.is_empty() and not engine.finished and (not in_progress() or _squads_changed())):
@@ -99,12 +99,12 @@ func _squads_changed() -> bool:
 
 ## True while the club's match has started and isn't over: its XI is fixed (the engine
 ## holds a state for each player), though the order, roles and plans can still change.
-## A league match counts from Start Match; a friendly from its first ball.
+## It starts with the first ball, or the team talk before it.
 func in_progress() -> bool:
 	if engine == null or engine.finished:
 		return false
 	if not fixture.is_empty():
-		return true
+		return not _last_event.is_empty() or not _talks.is_empty() or not engine.pending_review.is_empty()
 	# Wandering off from a friendly doesn't tie anything up; it's still here to come back to.
 	var here: bool = app._current == self or app._on_tactics()
 	return here and not _squads_changed() and (not _last_event.is_empty() or not engine.pending_review.is_empty())
