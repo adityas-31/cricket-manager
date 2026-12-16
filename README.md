@@ -410,7 +410,8 @@ scripts/engine/              Simulation, no UI code
   match_engine.gd            Toss, innings flow, result
   match_ratings.gd           Player ratings and player of the match
   commentary.gd              Ball-by-ball text
-  season.gd                  Calendar, results, table, play-offs, form, news, saving
+  season.gd                  Calendar, results, table, play-offs, form, news, rollover
+  season_save.gd             Careers to and from JSON
 scripts/settings.gd          Volume and which guides have been read (user://settings.cfg)
 scripts/sound.gd             Match sounds, synthesised at start-up (no audio files)
 scripts/game_log.gd          Local play log (JSON lines) and error capture
@@ -425,6 +426,7 @@ scripts/ui/                  FM24-style interface
   training_screen.gd         Training calendar, templates, individual focus, latest report
   match_screen.gd            Match Day (league fixtures and friendlies), wagon wheel,
                              innings break, post-match report
+  match_report.gd            Match Day's Scorecard and Report tabs
   field_view.gd              2D ground view
   fixtures_screen.gd         Club and competition fixtures and results
   competition_screen.gd      League table, play-offs, leading players
