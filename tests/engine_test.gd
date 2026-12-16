@@ -18,6 +18,7 @@ func _init() -> void:
 	_test_matchups(teams)
 	_test_messages(teams)
 	_test_tendencies(teams)
+	_test_conditions(teams)
 	print("FAILURES: %d" % _failures if _failures else "ALL CHECKS PASSED")
 	quit(1 if _failures else 0)
 
@@ -68,6 +69,31 @@ func _test_reviews(teams: Array) -> void:
 			_check(inn.reviews.values().all(func(r): return r >= 0), "reviews never go negative")
 	print("Reviews in 60 matches: %d, overturned %d" % [reviews, overturned])
 	_check(reviews > 0 and overturned > 0, "reviews happen and some succeed")
+
+
+## Dew helps the side batting second, the toss can be called again before a ball is bowled, and
+## rain-shortened matches keep everything in proportion.
+func _test_conditions(teams: Array) -> void:
+	var chase := {}
+	for dew in [0.0, 1.0]:
+		var runs := 0.0
+		var balls := 0.0
+		for seed in 250:
+			var e := MatchEngine.new(teams[0], teams[1], MatchFormat.t20(), "balanced", 3000 + seed, dew)
+			while not e.finished:
+				e.bowl_ball()
+			runs += e.innings[1].runs
+			balls += e.innings[1].legal_balls
+		chase[dew] = runs * 6.0 / balls
+	_check(chase[1.0] > chase[0.0] + 0.2, "dew helps the chase (%.2f v %.2f an over)" % [chase[1.0], chase[0.0]])
+	var e := MatchEngine.new(teams[0], teams[1], MatchFormat.shortened(10), "balanced", 4)
+	e.call_toss(true)
+	_check(e.innings.size() == 1 and e.current().batting_team == e.toss_winner and e.toss_text.contains("bat"), "choosing to bat")
+	e.call_toss(false)
+	_check(e.innings.size() == 1 and e.current().bowling_team == e.toss_winner, "or to bowl")
+	while not e.finished:
+		e.bowl_ball()
+	_check(e.innings[0].legal_balls <= 60 and e.innings[0].bowlers.all(func(b): return b.balls <= 12), "ten overs a side, two a bowler")
 
 
 ## Batters score where they like to, bowling to a weakness works and to a strength backfires,

@@ -25,6 +25,18 @@ static func t20() -> MatchFormat:
 	return f
 
 
+## A T20 cut short by rain: fewer overs, everything in proportion, and harder hitting.
+static func shortened(n: int) -> MatchFormat:
+	var f := t20()
+	f.overs = n
+	f.max_bowler_overs = ceili(n / 5.0)
+	f.powerplay_overs = roundi(n * 0.3)
+	f.death_overs = roundi(n * 0.2)
+	for phase_name in f.phase_intent:
+		f.phase_intent[phase_name] += (20 - n) * 0.02
+	return f
+
+
 static func odi() -> MatchFormat:
 	var f := MatchFormat.new()
 	f.name = "ODI"

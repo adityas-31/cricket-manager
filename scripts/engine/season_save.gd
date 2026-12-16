@@ -62,6 +62,8 @@ static func to_dict(s: Season) -> Dictionary:
 	for p: CricketPlayer in s.club.squad:
 		data.morale[str(p.id)] = {"morale": Morale.of(s, p), "missed": s.missed.get(p, 0), "talked": s.talked.get(p, -99),
 			"promise": s.promises.get(p, {})}
+	data.board = s.board
+	data.jobs = s.jobs.map(func(t): return s.teams.find(t))
 	data.phase = s.phase
 	if s.phase == "auction":
 		var a: Dictionary = s.auction
@@ -95,6 +97,7 @@ static func to_dict(s: Season) -> Dictionary:
 					"wickets": i.wickets, "balls": i.balls, "all_out": i.all_out}),
 				"potm": res.potm.id,
 				"ratings": ratings,
+				"overs": res.get("overs", s.format.overs),
 			}
 		data.fixtures.append(fd)
 	return data
@@ -215,6 +218,7 @@ static func load_from(path: String) -> Season:
 				"wickets": int(i.wickets), "balls": int(i.balls), "all_out": i.all_out}),
 			"potm": by_id.get(int(rd.potm)),
 			"ratings": ratings,
+			"overs": int(rd.get("overs", s.format.overs)),
 		}
 
 	s.year = int(data.year)
@@ -226,6 +230,12 @@ static func load_from(path: String) -> Season:
 	s.history = data.history
 	s.credits = data.get("credits", [])
 	s._set_league(data.get("league", {}))
+	for i in data.get("jobs", []):
+		s.jobs.append(s.teams[int(i)])
+	if data.has("board"):
+		s.board = {"expected": int(data.board.expected), "confidence": float(data.board.confidence), "warned": bool(data.board.warned)}
+	else:
+		Board.setup(s)
 	if not data.has("staff"):  # careers from before there were staff
 		Staff.setup(s)
 	if s.phase == "auction":

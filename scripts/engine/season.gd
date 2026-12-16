@@ -15,6 +15,7 @@ const PLAYOFF_GAP := 4
 ## Tuned so batters and spinners are fresh for every game three days later, while a fast
 ## bowler who plays every match slides toward tiredness after about five: workload management.
 const RECOVERY_PER_DAY := 5.0
+const RAIN_CHANCE := 0.07  # a league match cut short
 ## Condition every player in an XI loses to the physical load of a match day (travel,
 ## warm-up, fielding), on top of what they spent during the match itself.
 const MATCH_LOAD := 12.0
@@ -75,7 +76,7 @@ var ledger: Array = []  # the club's money in and out: {day, text, amount}
 var offers: Array = []  # AI bids for the club's players: {player, from, fee, day, status}
 var listed := {}  # the club's transfer-listed players -> true
 var champion: CricketTeam = null
-## "auction" between seasons until the auction is over (see Auction); "" otherwise.
+## "jobs" after being sacked, until a new club is picked; "auction" between seasons until the auction is over (see Auction); "" otherwise.
 var phase := ""
 var auction := {}  # Auction's state while phase is "auction"
 var training_template := "Balanced"  # the club's default week, a Training.TEMPLATES name
@@ -90,6 +91,8 @@ var phases := {}  # CricketPlayer -> {phase: overs bowled} this season
 var staff := {}  # the club's backroom staff: role -> member (see Staff)
 var staff_market: Array = []  # staff looking for work
 var next_staff_id := 0
+var board := {}  # {expected, confidence, warned}, see Board
+var jobs: Array = []  # clubs offering work while phase is "jobs" (the manager was sacked)
 var morale := {}  # the club's players -> 0-100 (see Morale)
 var missed := {}  # the club's players -> matches in a row they were fit for and left out of
 var promises := {}  # CricketPlayer -> {played, left}: games promised
@@ -118,11 +121,12 @@ static func new_career(club_index: int) -> Season:
 	Transfers.setup(s)
 	for t: CricketTeam in s.teams:
 		Selection.auto_select(t, s)
+	Board.setup(s)
 	s._schedule_league()
 	var first := s.next_user_fixture()
 	s.add_news("Welcome to %s" % s.club.name,
-		"The board expects a top-four finish in the %s. The season opens on %s against %s." % [
-			s.competition, s.date_text(first.day), s.opponent(first).name])
+		"The board expects you to finish %s or better in the %s. The season opens on %s against %s." % [
+			ordinal(s.board.expected), s.competition, s.date_text(first.day), s.opponent(first).name])
 	return s
 
 
@@ -235,7 +239,7 @@ func injury_days(p: CricketPlayer) -> int:
 ## Plays the rest of today's fixtures, then moves to the next day that has fixtures.
 ## Returns false if the club still has to play today, or the season is over.
 func advance() -> bool:
-	if user_match_pending() or phase == "auction":
+	if user_match_pending() or phase != "":
 		return false
 	for f in fixtures_on(day):
 		if f.result.is_empty():
@@ -281,6 +285,22 @@ func advance() -> bool:
 
 # --- matches ---------------------------------------------------------------------
 
+## The conditions for a fixture, the same every time it's asked: {dew (0-1), overs (fewer when
+## rain cuts a league match short), text}.
+func weather(f: Dictionary) -> Dictionary:
+	var r := RandomNumberGenerator.new()
+	r.seed = hash([year, f.day, f.home.name, "weather"])
+	var dew := clampf(r.randfn(0.25, 0.35), 0.0, 1.0)
+	var overs := format.overs
+	if f.stage == "League" and r.randf() < RAIN_CHANCE:
+		overs = [10, 12, 15][r.randi_range(0, 2)]
+		dew = 0.0
+	var text := "no dew" if dew < 0.15 else ("some dew later" if dew < 0.5 else "heavy dew later")
+	if overs != format.overs:
+		text = "rain: %d overs a side" % overs
+	return {"dew": dew, "overs": overs, "text": text}
+
+
 ## A match engine for a fixture. AI clubs (and the club, if the assistant picks) choose
 ## their XI first; the club's own XI is kept legal. Players carry condition and form in.
 func start_match(f: Dictionary) -> MatchEngine:
@@ -292,7 +312,9 @@ func start_match(f: Dictionary) -> MatchEngine:
 			last_selection_changes = Selection.ensure_valid(t, self)
 			if not last_selection_changes.is_empty():
 				add_news("Team changes v %s" % opponent(f).name, ". ".join(last_selection_changes) + ".")
-	var e := MatchEngine.new(f.home, f.away, format, f.home.home_pitch)
+	var sky := weather(f)
+	var fmt := format if sky.overs == format.overs else MatchFormat.shortened(sky.overs)
+	var e := MatchEngine.new(f.home, f.away, fmt, f.home.home_pitch, -1, sky.dew)
 	for t: CricketTeam in e.teams:
 		for p in t.players:
 			e.states[p].condition = condition[p]
@@ -326,7 +348,7 @@ func record(f: Dictionary, e: MatchEngine) -> void:
 		innings.append({"team": inn.batting_team, "runs": inn.runs, "wickets": inn.wickets,
 			"balls": inn.legal_balls, "all_out": inn.wickets >= inn.max_wickets})
 	f.result = {"winner": winner, "text": text, "innings": innings,
-		"potm": MatchRatings.player_of_match(e, ratings), "ratings": ratings}
+		"potm": MatchRatings.player_of_match(e, ratings), "ratings": ratings, "overs": e.format.overs}
 	_update_players(e, ratings)
 	for p in e.shot_zones:
 		var into: Dictionary = zones.get_or_add(p, {})
@@ -338,6 +360,7 @@ func record(f: Dictionary, e: MatchEngine) -> void:
 			into[ph] = into.get(ph, 0) + e.phase_overs[p][ph]
 	Scouting.after_match(self, e)
 	Morale.after_match(self, e, ratings, winner)
+	Board.after_match(self, f, winner)
 	_gate_receipts(f)
 	if involves(f, club):
 		_report(f)
@@ -525,7 +548,7 @@ func table() -> Array:
 				row.form.append("L")
 		for inn in res.innings:
 			# Net run rate counts an all-out side as having faced its full quota.
-			var balls: int = format.overs * 6 if inn.all_out else inn.balls
+			var balls: int = res.get("overs", format.overs) * 6 if inn.all_out else inn.balls
 			var bowling: CricketTeam = f.home if inn.team == f.away else f.away
 			rows[inn.team].rf += inn.runs
 			rows[inn.team].bf += balls
@@ -653,15 +676,43 @@ func start_next_season() -> bool:
 		summary.champion, club.name, ordinal(summary.club_finish), summary.player_of_season,
 		summary.top_runs, summary.top_wickets, summary.young_player])
 	_board_review(standings)
+	var kept := Board.season_verdict(self, standings.find(club) + 1)
+	var offers_of_work := [] if kept else Board.job_offers(self, standings)
 	var expired := _expire_contracts()
 	_retire_and_develop()
 	_youth_intake()
 	_new_players(expired)
 	_reset_for(year + 1)
 	Staff.new_season(self)
-	Auction.open(self, expired)
+	if kept:
+		Board.setup(self, board.confidence + (Board.START - board.confidence) * 0.3)
+		Auction.open(self, expired)
+	else:
+		phase = "jobs"
+		jobs = offers_of_work
+		add_news("Sacked", "%s have let you go. %s are ready to offer you a job." % [club.name, ", ".join(jobs.map(func(t): return t.name))])
+		GameLog.event("sacked", {"club": club.name, "confidence": roundi(board.confidence)})
 	save()
 	return true
+
+
+## A sacked manager starts at a new club: its players, its staff, a clean slate with the board.
+func take_job(t: CricketTeam) -> void:
+	for p in club.squad:
+		knowledge[p] = 100.0  # you still know your old players
+	club = t
+	jobs = []
+	for d in [listed, training_plan, training_focus, morale, missed, promises, talked, staff]:
+		d.clear()
+	offers = []
+	ledger = []
+	scouting = []
+	Staff.setup(self)
+	Board.setup(self)
+	add_news("Welcome to %s" % t.name, "The board expects you to finish %s or better." % ordinal(board.expected))
+	GameLog.event("new_job", {"club": t.name})
+	Auction.open(self, [])
+	save()
 
 
 ## After the auction: short squads are filled from free agency, XIs picked, and the season
@@ -761,9 +812,7 @@ func _who(p: CricketPlayer) -> String:
 ## The board judges the finish against where the squad's strength said the club should
 ## finish, and raises the wage budget for doing better.
 func _board_review(standings: Array) -> void:
-	var by_strength := teams.duplicate()
-	by_strength.sort_custom(func(a, b): return _xi_strength(a) > _xi_strength(b))
-	var expected := by_strength.find(club) + 1
+	var expected: int = board.expected
 	var finish := standings.find(club) + 1
 	var verdict := "disappointed"
 	var rise := 0.0

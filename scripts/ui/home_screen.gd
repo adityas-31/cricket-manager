@@ -46,6 +46,15 @@ func on_shown() -> void:
 func _fill_next() -> void:
 	UIKit.clear(_next)
 	var s: Season = app.season
+	if s.phase == "jobs":
+		_next.add_child(UIKit.label("You've been sacked", 22, UIKit.NEGATIVE))
+		_next.add_child(UIKit.wrapped("%s have let you go. These clubs would like to talk:" % app.club.name, 13))
+		for t: CricketTeam in s.jobs:
+			var b := Button.new()
+			b.text = "Take over at %s" % t.name
+			b.pressed.connect(app.take_job.bind(t))
+			_next.add_child(b)
+		return
 	if s.is_over():
 		_next.add_child(UIKit.label("Season %d complete" % s.year, 13, UIKit.TEXT_DIM))
 		_next.add_child(UIKit.label("%s are champions" % s.champion.name, 20, s.champion.colour.lightened(0.3)))
@@ -61,6 +70,7 @@ func _fill_next() -> void:
 	_next.add_child(UIKit.label("%s  ·  %s" % [s.date_text(f.day), s.stage_text(f)], 12, UIKit.TEXT_DIM))
 	_next.add_child(UIKit.label("%s %s" % ["v" if home else "@", other.name], 22, other.colour.lightened(0.35)))
 	_next.add_child(UIKit.stat_row("Venue", "%s (%s pitch)" % ["Home" if home else "Away", f.home.home_pitch.capitalize()]))
+	_next.add_child(UIKit.stat_row("Conditions", s.weather(f).text.capitalize() if s.weather(f).overs == s.format.overs else s.weather(f).text))
 	var rows := s.table()
 	for team: CricketTeam in [app.club, other]:
 		var row: Dictionary = rows.filter(func(r): return r.team == team)[0]
@@ -90,6 +100,8 @@ func _fill_next() -> void:
 		warn.tooltip_text = "\n".join(problems)
 		warn.pressed.connect(app.show_screen.bind("tactics"))
 		_next.add_child(warn)
+	_next.add_child(UIKit.meter("Board", s.board.confidence / 100.0, UIKit.confidence_colour(s.board.confidence), Board.text(s.board.confidence)))
+	_next.add_child(UIKit.label("They expect %s or better" % UIKit.ordinal(s.board.expected), 12, UIKit.TEXT_DIM))
 	var unhappy: Array = club.squad.filter(func(p): return Morale.of(s, p) < Morale.UNHAPPY)
 	if not unhappy.is_empty():
 		var sad := Button.new()

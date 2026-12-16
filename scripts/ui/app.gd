@@ -110,6 +110,8 @@ func refresh_header() -> void:
 func default_continue_label() -> String:
 	if season.phase == "auction":
 		return "Auction"
+	if season.phase == "jobs":
+		return "Find a Job"
 	if season.user_match_pending():
 		return "Start Match" if _on_tactics() else "Match Day"
 	return "Next Season" if season.is_over() else "Continue"
@@ -126,8 +128,8 @@ func _on_continue() -> void:
 ## fixtures (playing everyone else's matches on the way), or into the next season once the
 ## final has been played.
 func advance() -> void:
-	if season.phase == "auction":
-		show_screen("auction")
+	if season.phase != "":
+		show_screen("auction" if season.phase == "auction" else "home")
 		return
 	if season.user_match_pending():
 		show_screen("match" if _on_tactics() else "tactics")
@@ -159,6 +161,12 @@ func match_in_progress() -> bool:
 
 func _on_tactics() -> bool:
 	return _current != null and _current == _screens.get("tactics")
+
+
+## Moves to a new club after being sacked; the whole game takes on its colours.
+func take_job(t: CricketTeam) -> void:
+	season.take_job(t)
+	get_tree().reload_current_scene()
 
 
 ## Starts a new career with the given club, replacing the saved one.

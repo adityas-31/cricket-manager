@@ -107,6 +107,7 @@ func _init() -> void:
 
 	_test_scouting_end(s)
 	_test_next_season(s)
+	_test_sacking()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
 	print("FAILURES: %d" % _failures if _failures else "ALL CHECKS PASSED")
 	quit(1 if _failures else 0)
@@ -154,6 +155,24 @@ func _test_auction(s: Season) -> void:
 		", ".join(top.slice(0, 4).map(func(r): return "%s %s %s" % [r.player.name, r.team.short_name, Transfers.money(r.price)]))])
 	Auction.finish(s)
 	_check(s.phase == "" and s.teams.all(func(t): return t.squad.size() >= Auction.MIN_SQUAD - 2), "season opens with full squads")
+
+
+## Bad seasons cost you the job, and a new club starts you afresh.
+func _test_sacking() -> void:
+	var s := Season.new_career(2)
+	var old := s.club
+	s.board.expected = 1
+	s.board.confidence = 30.0
+	_check(not Board.season_verdict(s, 9), "finishing ninth when they expected the title gets you sacked")
+	s.phase = "jobs"
+	s.jobs = Board.job_offers(s, s.teams.duplicate())
+	_check(s.jobs.size() == Board.OFFERS and not old in s.jobs, "other clubs offer work")
+	s.save()
+	var loaded := Season.load_from(SAVE)
+	_check(loaded.phase == "jobs" and loaded.jobs.size() == s.jobs.size() and not loaded.advance(), "out of work survives a save")
+	s.take_job(s.jobs[0])
+	_check(s.club != old and s.phase == "auction" and s.board.confidence == Board.START and s.staff.size() == Staff.ROLES.size(), "a fresh start at %s" % s.club.name)
+	_check(Scouting.known(s, old.squad[0]) == 100.0, "you still know your old players")
 
 
 func _test_next_season(s: Season) -> void:

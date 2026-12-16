@@ -18,6 +18,9 @@ func _init() -> void:
 				s.play_ai(s.user_fixture_today())
 			s.advance()
 		s.start_next_season()
+		if s.phase == "jobs":
+			print("  sacked by %s" % s.club.name)
+			s.take_job(s.jobs[0])
 		for p in s.auction.expired.duplicate():
 			Auction.retain(s, p)
 		Auction.start(s)

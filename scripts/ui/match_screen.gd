@@ -558,6 +558,8 @@ func _refresh(animate: bool) -> void:
 	_refresh_scoreboard()
 	_refresh_batting()
 	_refresh_instructions()
+	if _can_call_toss():
+		_add_toss(_instructions)
 	if not fixture.is_empty() and not engine.finished and (_last_event.is_empty() or _break):
 		_add_team_talk(_instructions, "break" if _break else "before")
 	_add_message_row()
@@ -653,6 +655,8 @@ func _detail_text() -> String:
 	var drs := "DRS %s %d, %s %d" % [inn.batting_team.short_name, inn.reviews[inn.batting_team],
 		inn.bowling_team.short_name, inn.reviews[inn.bowling_team]]
 	var text := "%s  ·  %s  ·  %s  ·  %s" % [stage, inn.phase(engine.format).capitalize(), engine.format.name, drs]
+	if engine.dew >= 0.15 and inn.number == 2:
+		text += "  ·  Dew"
 	return text + ("  ·  FREE HIT" if inn.free_hit else "")
 
 
@@ -767,6 +771,34 @@ func _set_plan(i: int, batter: CricketPlayer) -> void:
 	else:
 		engine.batter_plans[batter] = Tendencies.DELIVERIES[i - 1]
 	_decision("batter_plan", {"batter": batter.name, "plan": "captain" if i == 0 else Tendencies.DELIVERIES[i - 1]})
+	_refresh(false)
+
+
+func _can_call_toss() -> bool:
+	return engine.toss_winner == app.club and not engine.finished and _last_event.is_empty() \
+		and engine.innings.size() == 1 and engine.pending_review.is_empty()
+
+
+## The toss is yours to call when the club wins it, until the first ball.
+func _add_toss(parent: Control) -> void:
+	parent.add_child(UIKit.label("YOU WON THE TOSS", 11, UIKit.WARNING))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	var batting: bool = engine.current().batting_team == app.club
+	for bat in [true, false]:
+		var b := UIKit.small_button("Bat first" if bat else "Bowl first", _call_toss.bind(bat), false, 0)
+		b.toggle_mode = true
+		b.button_pressed = bat == batting
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(b)
+	parent.add_child(row)
+	parent.add_child(_hint("Dew makes the ball hard to grip for whoever bowls second." if engine.dew >= 0.15 else "No dew expected: nothing in it for the side bowling second."))
+
+
+func _call_toss(bat_first: bool) -> void:
+	engine.call_toss(bat_first)
+	_log.append_text("[color=#9aa0a6]%s.[/color]\n" % engine.toss_text)
+	_decision("toss", {"bat_first": bat_first, "dew": snappedf(engine.dew, 0.01)})
 	_refresh(false)
 
 

@@ -121,8 +121,8 @@ func _build_next_match() -> void:
 	if f.is_empty():
 		return
 	var when := "Today" if f.day == s.day else s.date_text(f.day)
-	_next_match.text = "%s:  %s v %s  ·  %s  ·  at %s, %s pitch" % [when, f.home.name, f.away.name, s.stage_text(f),
-		f.home.name, str(f.home.home_pitch).capitalize()]
+	_next_match.text = "%s:  %s v %s  ·  %s  ·  at %s, %s pitch  ·  %s" % [when, f.home.name, f.away.name, s.stage_text(f),
+		f.home.name, str(f.home.home_pitch).capitalize(), s.weather(f).text]
 	_next_match.add_theme_color_override("font_color", UIKit.WARNING if f.day == s.day else UIKit.TEXT_DIM)
 
 

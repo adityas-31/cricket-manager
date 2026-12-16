@@ -15,6 +15,8 @@ static func plan_for(batter_entry: Dictionary) -> String:
 ## The touchline message an AI side sends before this over, or "".
 static func message(inn: Innings, fmt: MatchFormat, states: Dictionary, batting: bool) -> String:
 	var phase := inn.phase(fmt)
+	if inn.legal_balls == 0:
+		return ""
 	var part := inn.partnership()
 	if batting:
 		if inn.pressure >= 45.0:

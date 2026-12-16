@@ -28,6 +28,8 @@ var pitch := "balanced"
 var teams: Array = []
 var innings: Array = []
 var toss_text := ""
+var toss_winner: CricketTeam = null
+var dew := 0.0  # 0-1: how wet the ball gets in the second innings
 var finished := false
 var result_text := ""
 var winner: CricketTeam = null
@@ -61,7 +63,8 @@ var shot_zones := {}
 var phase_overs := {}
 
 
-func _init(home: CricketTeam, away: CricketTeam, fmt: MatchFormat, pitch_type := "balanced", seed := -1) -> void:
+func _init(home: CricketTeam, away: CricketTeam, fmt: MatchFormat, pitch_type := "balanced", seed := -1, dew_level := 0.0) -> void:
+	dew = dew_level
 	format = fmt
 	pitch = pitch_type
 	teams = [home, away]
@@ -76,10 +79,15 @@ func _init(home: CricketTeam, away: CricketTeam, fmt: MatchFormat, pitch_type :=
 	else:
 		rng.randomize()
 
-	var toss_winner: CricketTeam = teams[rng.randi_range(0, 1)]
-	var bat_first := rng.randf() < (0.7 if pitch == "flat" else 0.4)
+	toss_winner = teams[rng.randi_range(0, 1)]
+	call_toss(rng.randf() < (0.7 if pitch == "flat" else 0.4) - dew * 0.5)
+
+
+## What the toss winner does. The manager can change the captain's call before the first ball.
+func call_toss(bat_first: bool) -> void:
 	toss_text = "%s won the toss and chose to %s" % [toss_winner.name, "bat" if bat_first else "bowl"]
 	var first: CricketTeam = toss_winner if bat_first else other(toss_winner)
+	innings = []
 	innings.append(Innings.new(1, first, other(first), -1, format.overs * 6, [], false, REVIEWS_PER_INNINGS))
 
 
@@ -283,6 +291,7 @@ func bowl_ball() -> Dictionary:
 		"bat_message": message_effect(inn.batting_team, inn),
 		"bowl_message": message_effect(inn.bowling_team, inn),
 		"plan": plan_for(inn, striker),
+		"dew": dew * (0.5 + 0.5 * inn.legal_balls / inn.max_balls) if inn.number == 2 else 0.0,
 	})
 	var meta := {
 		"innings": inn.number,

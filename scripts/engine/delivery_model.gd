@@ -34,8 +34,8 @@ const MIXED_PAIR_PENALTY := 0.3
 ## bowler_state ({condition, confidence}), pressure (0-100), bowling_approach (0-2).
 ## Optional: field (spots, see Fields; without one the field has no effect), mixed_pair
 ## (a left-right batting partnership, which disrupts the bowler's line), and bat_message /
-## bowl_message (running touchline messages, see Touchline.scaled), and plan (the delivery the
-## bowler is told to aim for, see Tendencies).
+## bowl_message (running touchline messages, see Touchline.scaled), plan (the delivery the
+## bowler is told to aim for, see Tendencies) and dew (0-1, a wet ball that's hard to grip).
 ## Returns {extra ("", "wd", "nb"), extra_runs, runs, legal, boundary, wicket ({} or
 ## {kind, fielder?, non_striker?}), dropped (fielder or null), missed_stumping, angle, distance,
 ## region, fielded ("" or how the field changed the ball: "cut off", "rope catch", "gap",
@@ -65,7 +65,7 @@ static func bowl(rng: RandomNumberGenerator, ctx: Dictionary) -> Dictionary:
 	var bowl_msg: Dictionary = ctx.get("bowl_message", {})
 
 	# Tired bowlers lose their radar.
-	var wide_chance: float = clampf(0.045 + (10.0 - accuracy) * 0.003, 0.01, 0.09) * (1.0 + bowl_tired) * bowl_msg.get("wide", 1.0)
+	var wide_chance: float = clampf(0.045 + (10.0 - accuracy) * 0.003, 0.01, 0.09) * (1.0 + bowl_tired) * bowl_msg.get("wide", 1.0) * (1.0 + 0.4 * ctx.get("dew", 0.0))
 	if rng.randf() < wide_chance:
 		result.extra = "wd"
 		result.extra_runs = 1
@@ -214,6 +214,7 @@ static func _bowler_quality(bowler: CricketPlayer, ctx: Dictionary) -> float:
 		"dusty":
 			if bowler.is_spinner():
 				q += 0.3 + 1.2 * progress
+	q -= ctx.get("dew", 0.0) * (1.6 if bowler.is_spinner() else 0.7)
 	if ctx.phase == "death":
 		q += (bowler.a("variation") - 10.0) * 0.1
 	var batter: CricketPlayer = ctx.batter

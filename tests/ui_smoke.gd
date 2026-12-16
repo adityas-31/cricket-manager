@@ -114,6 +114,9 @@ func _process(_delta: float) -> bool:
 		var buttons: Array = match_screen._instructions.find_children("*", "Button", true, false).filter(
 			func(b): return not b is OptionButton and b.text != "Send")
 		buttons[-1].pressed.emit()
+		if match_screen._can_call_toss():
+			match_screen._call_toss(true)
+			assert(match_screen.engine.current().batting_team == club, "toss called")
 		match_screen._give_talk("before", "Stay calm")
 		assert(match_screen._talks.has("before"), "team talk given")
 		if round == 0:
@@ -224,6 +227,13 @@ func _process(_delta: float) -> bool:
 				e.bowl_ball()
 			season.record(f, e)
 		season.advance()
+	season.phase = "jobs"  # the sacked manager's home page
+	season.jobs = season.teams.slice(1, 4)
+	_app.show_screen("home")
+	assert(_app.default_continue_label() == "Find a Job", "out of work")
+	season.phase = ""
+	season.jobs = []
+	season.board.confidence = 80.0
 	_app.show_screen("home")
 	assert(_app.default_continue_label() == "Next Season", "Continue offers the next season")
 	var old_year := season.year
