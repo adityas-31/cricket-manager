@@ -10,6 +10,7 @@ var _failures := 0
 
 
 func _init() -> void:
+	Season.custom_database = false
 	Season.save_path = SAVE
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
 	var s := Season.new_career(0)
@@ -24,6 +25,7 @@ func _init() -> void:
 	_test_scouting_start(s)
 	_test_morale(s)
 	_test_staff(s)
+	_test_impact(s)
 
 	# Track who plays: injured players must never be picked, and the AI should rotate.
 	var used := {}
@@ -276,6 +278,34 @@ func _test_transfers(s: Season) -> void:
 	_check(err == "" and Transfers.contract_years(renewed, s) >= 1, "contract renewed (%s)" % err)
 	var tiny := Transfers.respond(club.players[0], 1, s)
 	_check(tiny.result == "reject", "a £1 bid is rejected")
+
+
+## One swap a side at the innings break, within the overseas limit, and the XI comes back after.
+func _test_impact(s: Season) -> void:
+	var f := s.user_fixture_today()
+	var e := s.start_match(f)
+	e.manager_team = s.club
+	var xi := s.club.players.duplicate()
+	_check(s.impact_rule and not e.can_impact(s.club), "no impact player before the break")
+	while e.innings.size() == 1:
+		e.bowl_ball()
+		if not e.pending_review.is_empty():
+			e.resolve_review(false)
+	var rival := e.other(s.club)
+	_check(e.impact_subs.has(rival), "the AI captain makes a swap")
+	var swap := CaptainAI.impact(e, s.club)
+	_check(not swap.is_empty() and e.bring_on(s.club, swap.out, swap.on) != "", "and so can the manager")
+	_check(swap.on in s.club.players and s.club.players.size() == 11 and e.bring_on(s.club, s.club.players[0], e.bench[s.club][0]) == "", "once")
+	_check(s.overseas_count(s.club.players) <= s.overseas_xi and s.overseas_count(rival.players) <= s.overseas_xi, "within the overseas limit")
+	while not e.finished:
+		e.bowl_ball()
+		if not e.pending_review.is_empty():
+			e.resolve_review(false)
+	var ratings := MatchRatings.compute(e)
+	_check(ratings.size() == 24 and ratings.has(swap.out) and ratings.has(swap.on), "both players get a rating")
+	for t in e.impact_subs:
+		t.players = e.impact_subs[t].xi
+	_check(s.club.players == xi, "the XI is as it was")
 
 
 ## Better staff do more, hiring pays off the person they replace, and they survive a save.

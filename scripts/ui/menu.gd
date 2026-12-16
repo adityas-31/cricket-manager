@@ -23,7 +23,7 @@ func _ready() -> void:
 		if arg.begins_with("--save=") or arg in SKIP:
 			get_tree().change_scene_to_file.call_deferred(APP)
 			return
-	_clubs = CricketTeam.load_all(Season.TEAMS_PATH)
+	_clubs = CricketTeam.load_all(Season.teams_path())
 	theme = UIKit.make_theme(Color("#1d5fb4"))
 	_build()
 	_fill_careers()
@@ -102,6 +102,11 @@ func _build() -> void:
 	start.theme_type_variation = "AccentButton"
 	start.pressed.connect(_start)
 	body.add_child(start)
+	var edit := Button.new()
+	edit.text = "Edit Players and Clubs"
+	edit.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	edit.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/editor.tscn"))
+	v.add_child(edit)
 	var quit := Button.new()
 	quit.text = "Quit"
 	quit.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN

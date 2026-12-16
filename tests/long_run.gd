@@ -9,6 +9,7 @@ const SEASONS := 8
 
 
 func _init() -> void:
+	Season.custom_database = false
 	Season.save_path = SAVE
 	var s := Season.new_career(0)
 	for n in SEASONS:

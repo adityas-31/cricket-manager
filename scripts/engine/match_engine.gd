@@ -54,6 +54,12 @@ var message_uses := {}
 ## How to bowl to each batter: CricketPlayer -> a Tendencies.DELIVERIES name. Set by the
 ## manager; batters without one are left to the captain (CaptainAI.plan_for).
 var batter_plans := {}
+## Impact players: each side may swap one of its XI for someone on the bench at the innings
+## break. bench: team -> players available (empty: the rule is off); impact_subs: team ->
+## {in, out, xi (who started)}; can_field: (xi, player) -> bool, the league's overseas limit.
+var bench := {}
+var impact_subs := {}
+var can_field := func(_xi: Array, _p: CricketPlayer) -> bool: return true
 ## AI captains send messages too (off in tests that measure one message at a time).
 var ai_messages := true
 var _sent: Array = []  # lines from messages AI sides sent before this ball
@@ -185,6 +191,47 @@ func _captains_messages(inn: Innings) -> void:
 		var name := CaptainAI.message(inn, format, states, team == inn.batting_team)
 		if name != "":
 			_sent.append(send_message(team, name))
+
+
+## Whether a side can bring on an impact player now.
+func can_impact(team: CricketTeam) -> bool:
+	return not finished and not impact_subs.has(team) and not bench.get(team, []).is_empty() and innings.size() == 2 \
+		and current().legal_balls == 0 and current().extras() == 0 and pending_review.is_empty()
+
+
+## Why this swap isn't allowed, or "".
+func impact_blocker(team: CricketTeam, out: CricketPlayer, on: CricketPlayer) -> String:
+	if not can_impact(team):
+		return "An impact player can only come on at the innings break, once"
+	if not out in team.players or not on in bench[team]:
+		return "Pick someone from the XI and someone from the bench"
+	var rest: Array = team.players.filter(func(p): return p != out)
+	if not can_field.call(rest, on):
+		return "That would put too many overseas players on the field"
+	if not rest.any(func(p): return p.is_keeper()) and not on.is_keeper():
+		return "You'd have no wicketkeeper"
+	return ""
+
+
+## Swaps a player for the second innings. Returns a line for the commentary, or "" if it
+## isn't allowed. The newcomer takes the other's place in the order.
+func bring_on(team: CricketTeam, out: CricketPlayer, on: CricketPlayer) -> String:
+	if impact_blocker(team, out, on) != "":
+		return ""
+	impact_subs[team] = {"in": on, "out": out, "xi": team.players.duplicate()}
+	team.players[team.players.find(out)] = on
+	if team == current().batting_team:
+		team.players.sort_custom(func(a, b): return a.batting_rating() > b.batting_rating())
+	if not states.has(on):
+		states[on] = MatchDynamics.new_state()
+	var inn := current()  # nobody has faced a ball: start it again with the new side
+	innings[-1] = Innings.new(inn.number, inn.batting_team, inn.bowling_team, inn.target, inn.max_balls, [], false, REVIEWS_PER_INNINGS)
+	return "Impact player for %s: %s replaces %s." % [team.short_name, on.name, out.name]
+
+
+## Everyone who took part for a side: the XI now, and anyone replaced.
+func everyone(team: CricketTeam) -> Array:
+	return team.players + ([impact_subs[team].out] if impact_subs.has(team) else [])
 
 
 ## The scaled effects of a side's running message for the next ball, or {} if none applies
@@ -399,6 +446,11 @@ func _next_innings(inn: Innings) -> void:
 			innings.append(Innings.new(n, inn.bowling_team, inn.batting_team, inn.runs + 1, format.overs * 6,
 				[], false, REVIEWS_PER_INNINGS))
 			MatchDynamics.innings_break(self)
+			for team in teams:
+				if team != manager_team and can_impact(team):
+					var swap := CaptainAI.impact(self, team)
+					if not swap.is_empty():
+						_sent.append(bring_on(team, swap.out, swap.on))
 	elif inn.runs == inn.target - 1 and super_overs < MAX_SUPER_OVERS:
 		super_overs += 1
 		innings.append(Innings.new(n, inn.batting_team, inn.bowling_team, -1, SUPER_OVER_BALLS,

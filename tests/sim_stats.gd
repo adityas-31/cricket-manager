@@ -8,6 +8,7 @@ const MATCHES := 400
 
 
 func _init() -> void:
+	Season.custom_database = false
 	# Real selections: the first eleven in a squad file are mostly batters, which flatters scoring.
 	var season := Season.new_career(0)
 	var teams: Array = season.teams

@@ -66,6 +66,11 @@ uses another career file.
 
 ## Building your own database (`data/teams.json`)
 
+The quick way is in the game: **Edit Players and Clubs** on the start screen changes names,
+ratings, ages, styles, potential, club colours and pitches. It saves your own copy to
+`user://database.json` (Open Folder shows it), which new careers use and you can share; Back to
+Original throws it away. The rest of this section is the file itself.
+
 All player and team data lives in `data/teams.json`; nothing is hardcoded in the game. Replace
 or edit it freely. The shape:
 
@@ -299,6 +304,8 @@ their academies.
   sacked and choose from three clubs near the bottom.
 - **Records** (`records.gd`): all-time league records under Competition > Records, and every
   player's figures year by year in their profile.
+- **Impact players** (a league rule, `impact_player` in `league.json`): at the innings break
+  each side can swap one of its XI for someone on the bench, within the overseas limit.
 - **Morale** (`morale.gd`, Squad screen): each of your players is happy or not, 0-100. Winning
   and playing well help; losing, poor games and being left out hurt, most of all anyone good
   enough to expect a place. It sets part of their starting confidence, how well they train and
@@ -425,6 +432,7 @@ scripts/sound.gd             Match sounds, synthesised at start-up (no audio fil
 scripts/game_log.gd          Local play log (JSON lines) and error capture
 scripts/ui/                  FM24-style interface
   ui_kit.gd                  Palette, theme, cards, tables, meters, attribute colours
+  editor_screen.gd           Edit players and clubs into your own copy of the database
   menu.gd                    Start screen: saved careers, new career, made-up names
   app.gd                     Shell: top bar, sidebar navigation, Continue
   home_screen.gd             Next match, last result, table, news, new career

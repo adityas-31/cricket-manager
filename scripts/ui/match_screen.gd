@@ -28,6 +28,7 @@ var _bar_label: Label
 var _review_box: HBoxContainer
 var _break_tactics: Button
 var _talks := {}  # team talks given this match: stage -> how it went (see Morale.TEAM)
+var _impact_note := ""  # why the last impact swap wasn't allowed
 var _message_pick := 0  # the message picker's choice, kept across refreshes
 var _decisions := {}  # decision kind -> count this match, for the play log
 var _end_logged := false
@@ -558,6 +559,8 @@ func _refresh(animate: bool) -> void:
 	_refresh_scoreboard()
 	_refresh_batting()
 	_refresh_instructions()
+	if _break and engine.can_impact(app.club):
+		_add_impact(_instructions)
 	if _can_call_toss():
 		_add_toss(_instructions)
 	if not fixture.is_empty() and not engine.finished and (_last_event.is_empty() or _break):
@@ -771,6 +774,34 @@ func _set_plan(i: int, batter: CricketPlayer) -> void:
 	else:
 		engine.batter_plans[batter] = Tendencies.DELIVERIES[i - 1]
 	_decision("batter_plan", {"batter": batter.name, "plan": "captain" if i == 0 else Tendencies.DELIVERIES[i - 1]})
+	_refresh(false)
+
+
+## The impact player: who goes off, who comes on, starting from the swap a captain would make.
+func _add_impact(parent: Control) -> void:
+	var club: CricketTeam = app.club
+	var outs: Array = club.players.duplicate()
+	var ons: Array = engine.bench[club].duplicate()
+	ons.sort_custom(func(a, b): return Transfers.ability(a) > Transfers.ability(b))
+	var idea := CaptainAI.impact(engine, club)
+	parent.add_child(UIKit.label("IMPACT PLAYER", 11, UIKit.WARNING))
+	var pickers := []
+	for side in [["Off", outs, idea.get("out")], ["On", ons, idea.get("on")]]:
+		var names: Array = side[1].map(func(p): return "%s  (bat %d, bowl %d)" % [app.season.name_tag(p), roundi(p.batting_rating()), roundi(p.bowling_rating())])
+		var picker := _labelled_picker(side[0], names, maxi(side[1].find(side[2]), 0), func(_i): pass)
+		pickers.append(picker.get_child(1))
+		parent.add_child(picker)
+	var go := UIKit.small_button("Bring On", func(): _bring_on(outs[pickers[0].selected], ons[pickers[1].selected]), false, 0)
+	parent.add_child(go)
+	parent.add_child(_hint(_impact_note if _impact_note != "" else "One swap, now or never. The newcomer can bat and bowl."))
+	_impact_note = ""
+
+
+func _bring_on(out: CricketPlayer, on: CricketPlayer) -> void:
+	_impact_note = engine.impact_blocker(app.club, out, on)
+	if _impact_note == "":
+		_log.append_text("[color=#ffca28]%s[/color]\n" % engine.bring_on(app.club, out, on))
+		_decision("impact", {"on": on.name, "off": out.name})
 	_refresh(false)
 
 

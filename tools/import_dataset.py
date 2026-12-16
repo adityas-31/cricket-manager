@@ -597,7 +597,7 @@ def main():
         shutil.copyfile(args.out, backup)
         print(f"\nBacked up the old file to {backup}")
     credits = [cricsheet_import.CREDIT] if cs_by_id else []
-    rules = {k: league[k] for k in ["name", "currency", "host_country", "overseas_in_xi", "overseas_in_squad"]
+    rules = {k: league[k] for k in ["name", "currency", "host_country", "overseas_in_xi", "overseas_in_squad", "impact_player"]
              if k in league} if league else {}
     args.out.write_text(dump({"credits": credits, "league": rules, "teams": teams}), encoding="utf-8")
     print(f"Wrote {len(teams)} teams, {sum(len(t['players']) for t in teams)} players to {args.out}")

@@ -113,7 +113,10 @@ static func _ratings_card(m: Control) -> Control:
 	h.add_theme_constant_override("separation", 14)
 	UIKit.content(c).add_child(h)
 	for team: CricketTeam in m.engine.teams:
-		var players := team.players.duplicate()
+		var players: Array = team.players.duplicate()
+		for p in ratings:  # anyone an impact player replaced
+			if m.engine.impact_subs.has(team) and not p in players and (p == m.engine.impact_subs[team].out or p == m.engine.impact_subs[team].in):
+				players.append(p)
 		players.sort_custom(func(a, b): return ratings[a] > ratings[b])
 		var rows := []
 		for p: CricketPlayer in players:

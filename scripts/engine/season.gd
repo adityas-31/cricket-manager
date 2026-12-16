@@ -5,6 +5,7 @@ extends RefCounted
 ## season stats, news, and saving. The app holds one Season; Continue calls advance().
 
 const TEAMS_PATH := "res://data/teams.json"
+const CUSTOM_PATH := "user://database.json"  # the player's own edited copy, if there is one
 const SAVE_VERSION := 4
 const COMPETITION := "Premier T20 League"
 const FIRST_YEAR := 2026
@@ -45,6 +46,7 @@ const WEEKDAYS := ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 ## Tests point this elsewhere so they never touch a real career.
+static var custom_database := true  # tests turn this off
 static var save_path := "user://career.json"
 
 var teams: Array = []
@@ -63,6 +65,7 @@ var host_country := ""
 var competition := COMPETITION  # the league's name (teams.json's league.name)
 var overseas_xi := 0
 var overseas_squad := 0
+var impact_rule := false  # one substitution a side at the innings break
 var fixtures: Array = []  # {id, day, home, away, stage, round, result}
 var news: Array = []  # {day, title, body}, oldest first
 var form := {}  # CricketPlayer -> 0-100, 50 = average
@@ -108,12 +111,17 @@ func _init() -> void:
 	rng.randomize()
 
 
+## The database new careers start from: the player's edited copy, or the game's own.
+static func teams_path() -> String:
+	return CUSTOM_PATH if custom_database and FileAccess.file_exists(CUSTOM_PATH) else TEAMS_PATH
+
+
 ## made_up: the same players under invented names.
 static func new_career(club_index: int, made_up := false) -> Season:
 	var s := Season.new()
-	s.teams = CricketTeam.load_all(TEAMS_PATH)
-	s.credits = CricketTeam.load_credits(TEAMS_PATH)
-	s._set_league(CricketTeam.load_league(TEAMS_PATH))
+	s.teams = CricketTeam.load_all(teams_path())
+	s.credits = CricketTeam.load_credits(teams_path())
+	s._set_league(CricketTeam.load_league(teams_path()))
 	if made_up:
 		s._rename_players()
 	s.club = s.teams[clampi(club_index, 0, s.teams.size() - 1)]
@@ -225,11 +233,12 @@ func _set_league(rules: Dictionary) -> void:
 	Transfers.currency = str(rules.get("currency", "GBP"))
 	overseas_xi = int(rules.get("overseas_in_xi", 0))
 	overseas_squad = int(rules.get("overseas_in_squad", 0))
+	impact_rule = bool(rules.get("impact_player", false))
 
 
 func league_rules() -> Dictionary:
 	return {"name": competition, "currency": Transfers.currency, "host_country": host_country,
-		"overseas_in_xi": overseas_xi, "overseas_in_squad": overseas_squad}
+		"overseas_in_xi": overseas_xi, "overseas_in_squad": overseas_squad, "impact_player": impact_rule}
 
 
 func is_overseas(p: CricketPlayer) -> bool:
@@ -312,7 +321,7 @@ func advance() -> bool:
 func weather(f: Dictionary) -> Dictionary:
 	var r := RandomNumberGenerator.new()
 	r.seed = hash([year, f.day, f.home.name, "weather"])
-	var dew := clampf(r.randfn(0.25, 0.35), 0.0, 1.0)
+	var dew := clampf(r.randfn(0.15, 0.35), 0.0, 1.0)
 	var overs := format.overs
 	if f.stage == "League" and r.randf() < RAIN_CHANCE:
 		overs = [10, 12, 15][r.randi_range(0, 2)]
@@ -345,6 +354,14 @@ func start_match(f: Dictionary) -> MatchEngine:
 				e.states[p].confidence += match_prep * Training.PREP_CONFIDENCE + Morale.confidence(self, p)
 	if involves(f, club):
 		match_prep = 0
+	if impact_rule:
+		e.can_field = func(xi: Array, p: CricketPlayer) -> bool: return Selection.fits(xi, p, self)
+		for t: CricketTeam in e.teams:
+			e.bench[t] = t.reserves().filter(func(p): return not is_injured(p))
+			for p in e.bench[t]:
+				var state := MatchDynamics.new_state()
+				state.condition = condition[p]
+				e.states[p] = state
 	return e
 
 
@@ -387,6 +404,8 @@ func record(f: Dictionary, e: MatchEngine) -> void:
 	_gate_receipts(f)
 	if involves(f, club):
 		_report(f)
+	for t in e.impact_subs:  # back to the XI that started, for next time
+		t.players = e.impact_subs[t].xi
 	GameLog.event("result", {"date": date_text(f.day), "stage": stage_text(f), "home": f.home.name, "away": f.away.name,
 		"result": text, "score": score_line(f), "ours": involves(f, club), "super_overs": e.super_overs})
 	_update_playoffs()

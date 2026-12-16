@@ -22,6 +22,7 @@ const PAGES := {
 		"Give a team talk first: what works depends on whether you're favourites and on who's listening.",
 		"Press Continue to play and pause, or go ball by ball and over by over at the bottom.",
 		"Instructions on the right change as you bat or bowl: your approach, who bowls next, what to bowl to each batter, and the field. Click a fielder to move them.",
+		"At the innings break you can bring on one impact player from the bench for the second half.",
 		"Messages to the middle last two overs, then you have to wait."]],
 	"training": ["Training", [
 		"Two sessions a day between matches. Pick a template, or set any day by hand.",

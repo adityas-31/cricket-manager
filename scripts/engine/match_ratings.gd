@@ -9,7 +9,7 @@ const BASE := 6.0
 static func compute(engine: MatchEngine) -> Dictionary:
 	var r := {}
 	for t: CricketTeam in engine.teams:
-		for p in t.players:
+		for p in engine.everyone(t):
 			r[p] = BASE
 	var par_sr := engine.format.par_rate * 100.0 / 6.0  # a par strike rate for the format
 	var par_econ := engine.format.par_rate
@@ -35,7 +35,7 @@ static func compute(engine: MatchEngine) -> Dictionary:
 			r[d] -= 0.4
 
 	if engine.winner:
-		for p in engine.winner.players:
+		for p in engine.everyone(engine.winner):
 			r[p] += 0.2
 	for p in r:
 		r[p] = snappedf(clampf(r[p], 3.0, 10.0), 0.1)
@@ -44,7 +44,7 @@ static func compute(engine: MatchEngine) -> Dictionary:
 
 ## Player of the match: best rating, from the winning side when there is one.
 static func player_of_match(engine: MatchEngine, ratings: Dictionary) -> CricketPlayer:
-	var pool: Array = engine.winner.players if engine.winner else ratings.keys()
+	var pool: Array = engine.everyone(engine.winner) if engine.winner else ratings.keys()
 	var best: CricketPlayer = null
 	for p in pool:
 		if best == null or ratings[p] > ratings[best]:

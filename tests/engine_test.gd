@@ -10,6 +10,7 @@ var _failures := 0
 
 
 func _init() -> void:
+	Season.custom_database = false
 	var teams: Array = Season.new_career(0).teams  # real selections, not the first eleven listed
 	_test_super_overs(teams)
 	_test_reviews(teams)

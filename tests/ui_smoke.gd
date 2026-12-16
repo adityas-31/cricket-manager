@@ -12,6 +12,7 @@ var _app: Node
 
 
 func _initialize() -> void:
+	Season.custom_database = false
 	Season.save_path = SAVE
 	GameLog.dir = LOG_DIR
 	Settings.path = "user://smoke_settings.cfg"
@@ -275,6 +276,14 @@ func _process(_delta: float) -> bool:
 	assert(menu.free_path().begins_with(menu.FOLDER) and not FileAccess.file_exists(menu.free_path()), "a new career gets its own file")
 	assert(menu.careers().all(func(c): return c.club != "" and c.year >= 2026), "careers listed")
 	menu.queue_free()
+	var editor: Control = load("res://scenes/editor.tscn").instantiate()
+	root.add_child(editor)
+	editor._pick_team(3)
+	editor._pick_player(5)
+	assert(editor.problem() == "", "the game's own database is valid: %s" % editor.problem())
+	editor._data.teams[3].players[5].name = ""
+	assert(editor.problem().contains("no name"), "nameless players are caught")
+	editor.queue_free()
 	_check_log()
 	print("UI SMOKE PASSED (%d review prompts answered)" % _reviews_answered)
 	return true
@@ -362,6 +371,11 @@ func _finish(match_screen: Node) -> void:
 		match_screen._play("end")
 		if match_screen._break:
 			_innings_breaks += 1
+			if match_screen.engine.can_impact(_app.club):
+				var swap := CaptainAI.impact(match_screen.engine, _app.club)
+				if not swap.is_empty():
+					match_screen._bring_on(swap.out, swap.on)
+					assert(match_screen.engine.impact_subs.has(_app.club), "impact player on from the screen")
 			assert(match_screen.fixture.is_empty() or match_screen.continue_label().begins_with("Start"),
 				"innings break offers to start the next innings")
 		if not match_screen.engine.pending_review.is_empty():

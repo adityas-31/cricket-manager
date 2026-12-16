@@ -9,6 +9,7 @@ const ROUNDS := 5
 
 
 func _init() -> void:
+	Season.custom_database = false
 	var s := Season.new_career(0)
 	var first := []
 	var second := []

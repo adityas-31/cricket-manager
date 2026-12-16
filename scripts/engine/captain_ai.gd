@@ -3,6 +3,23 @@ extends RefCounted
 ## On-field decisions: how hard to bat, and who bowls the next over.
 
 
+## The impact swap a captain would make at the break: {out, on}, or {} for none. The side
+## about to bat trades its weakest batter for a better one; the side about to bowl trades a
+## batter who doesn't bowl for a bowler.
+static func impact(e: MatchEngine, team: CricketTeam) -> Dictionary:
+	var batting := e.current().batting_team == team
+	var skill := func(p: CricketPlayer) -> float: return p.batting_rating() if batting else p.bowling_rating()
+	var outs: Array = team.players.filter(func(p): return not p.is_keeper())
+	outs.sort_custom(func(a, b): return skill.call(a) < skill.call(b))
+	var ons: Array = e.bench[team].duplicate()
+	ons.sort_custom(func(a, b): return skill.call(a) > skill.call(b))
+	for on in ons.slice(0, 4):
+		for out in outs.slice(0, 4):
+			if skill.call(on) > skill.call(out) + 1.5 and e.impact_blocker(team, out, on) == "":
+				return {"out": out, "on": on}
+	return {}
+
+
 ## Balls a batter has to face before a captain works them out.
 const READ_BALLS := 15
 

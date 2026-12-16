@@ -13,6 +13,7 @@ var _dir := ""
 
 
 func _initialize() -> void:
+	Season.custom_database = false
 	for arg in OS.get_cmdline_user_args():
 		if not arg.begins_with("--"):
 			_dir = arg
@@ -80,6 +81,7 @@ func _plan() -> void:
 	_queue.append(["menu", func():
 		_app.hide()
 		root.add_child(load("res://scenes/menu.tscn").instantiate())])
+	_queue.append(["editor", func(): root.add_child(load("res://scenes/editor.tscn").instantiate())])
 
 
 ## Plays rounds without the screen, stopping on a match day with the club's match to play.
