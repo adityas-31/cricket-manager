@@ -79,6 +79,10 @@ func _ready() -> void:
 
 
 func show_screen(id: String) -> void:
+	if id == "match" and season.phase != "":  # squads aren't settled yet
+		id = "auction" if season.phase == "auction" else "home"
+	elif id == "transfers" and match_in_progress():  # nor can they change during a match
+		id = "match"
 	if not _screens.has(id):
 		var entry: Dictionary = NAV.filter(func(n): return n.id == id)[0]
 		var screen: Control = load(entry.script).new()
@@ -106,6 +110,11 @@ func refresh_header() -> void:
 	_title.text = _current.call("title") if _current.has_method("title") else ""
 	_subtitle.text = _current.call("subtitle") if _current.has_method("subtitle") else ""
 	_date.text = season.date_text()
+	var busy := match_in_progress()
+	_nav_buttons["transfers"].disabled = busy
+	_nav_buttons["transfers"].tooltip_text = "Not while a match is being played" if busy else ""
+	_nav_buttons["match"].disabled = season.phase != ""
+	_nav_buttons["match"].tooltip_text = "After the auction" if season.phase != "" else ""
 	_continue.text = _current.call("continue_label") if _current.has_method("continue_label") else default_continue_label()
 
 

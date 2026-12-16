@@ -83,7 +83,7 @@ static func demand_years(p: CricketPlayer) -> int:
 
 
 static func window_open(s: Season) -> bool:
-	return s.day <= deadline_day(s)
+	return s.phase == "" and s.day <= deadline_day(s)  # shut while the auction runs
 
 
 ## The last day of the window: halfway through the league schedule, whatever its length.

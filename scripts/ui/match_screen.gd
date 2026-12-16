@@ -87,10 +87,14 @@ func on_shown() -> void:
 		if fixture.is_empty() or fixture.id != today.id:
 			_start_fixture(today)
 	elif engine == null or (not fixture.is_empty() and fixture.day != app.season.day) \
-			or (fixture.is_empty() and not engine.finished and not in_progress()):
-		new_match()  # a friendly nobody has started yet is rebuilt, so it picks up XI changes
+			or (fixture.is_empty() and not engine.finished and (not in_progress() or _squads_changed())):
+		new_match()  # a friendly nobody has started, or whose sides have since changed
 	_friendly_controls.visible = fixture.is_empty()
 	_refresh(false)
+
+
+func _squads_changed() -> bool:
+	return engine.teams.any(func(t): return t.players.size() != 11 or t.players.any(func(p): return not engine.states.has(p)))
 
 
 ## True while the club's match has started and isn't over: its XI is fixed (the engine
@@ -99,7 +103,11 @@ func on_shown() -> void:
 func in_progress() -> bool:
 	if engine == null or engine.finished:
 		return false
-	return not fixture.is_empty() or not _last_event.is_empty() or not engine.pending_review.is_empty()
+	if not fixture.is_empty():
+		return true
+	# Wandering off from a friendly doesn't tie anything up; it's still here to come back to.
+	var here: bool = app._current == self or app._on_tactics()
+	return here and not _squads_changed() and (not _last_event.is_empty() or not engine.pending_review.is_empty())
 
 
 func _ready() -> void:

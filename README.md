@@ -461,6 +461,7 @@ tests/
                              rollover between them, and save/load
   engine_test.gd             Super overs, DRS, manager choices, fields, handedness matchups
   spread.gd                  Are scores spread like real T20? Collapses, big totals, chases
+  soak.gd                    Three seasons of random button presses through the app
   long_run.gd                Eight seasons with auctions: is the league's talent steady?
   screenshots.gd             Saves a picture of every screen (needs a display)
   ui_smoke.gd                Plays fixtures through Continue (Tactics, Start Match, innings

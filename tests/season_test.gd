@@ -161,6 +161,11 @@ func _test_auction(s: Season) -> void:
 
 ## Bad seasons cost you the job, and a new club starts you afresh.
 func _test_sacking() -> void:
+	var thin := Season.new_career(1)
+	for p in thin.club.squad.slice(0, 12):
+		thin.injuries[p] = thin.day + 20
+	thin.start_match(thin.user_fixture_today())
+	_check(thin.club.players.size() == 11 and thin.club.players.all(func(p): return not thin.is_injured(p)), "an injury crisis is covered from the academy")
 	var real := Season.new_career(0).all_players().map(func(p): return p.name)
 	var made_up := Season.new_career(0, true).all_players().map(func(p): return p.name)
 	_check(made_up.size() == real.size() and made_up.all(func(n): return not n in real), "made-up names, nobody real")

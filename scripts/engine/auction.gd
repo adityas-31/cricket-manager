@@ -97,6 +97,8 @@ static func _release(s: Season, t: CricketTeam, p: CricketPlayer) -> void:
 static func release(s: Season, p: CricketPlayer) -> String:
 	if s.auction.get("stage", "") != "retention":
 		return "Releases are only before the auction starts"
+	if not p in s.club.squad:
+		return "%s isn't one of yours" % p.name
 	if s.club.squad.size() <= CricketTeam.XI_SIZE:
 		return "You need at least %d players" % CricketTeam.XI_SIZE
 	_release(s, s.club, p)

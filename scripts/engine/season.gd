@@ -208,6 +208,8 @@ func user_fixture_today() -> Dictionary:
 
 
 func user_match_pending() -> bool:
+	if phase != "":
+		return false  # the new season's first match waits for the auction
 	var f := user_fixture_today()
 	return not f.is_empty() and f.result.is_empty()
 
@@ -317,6 +319,13 @@ func advance() -> bool:
 
 # --- matches ---------------------------------------------------------------------
 
+## A side that can't find eleven fit, eligible players brings youngsters up from its academy.
+func _call_up_cover(t: CricketTeam) -> void:
+	while t.players.size() < CricketTeam.XI_SIZE:
+		_academy_player(t, Development.load_names(), "Emergency call-up")
+		t.players.append(t.squad[-1])
+
+
 ## The conditions for a fixture, the same every time it's asked: {dew (0-1), overs (fewer when
 ## rain cuts a league match short), text}.
 func weather(f: Dictionary) -> Dictionary:
@@ -344,6 +353,8 @@ func start_match(f: Dictionary) -> MatchEngine:
 			last_selection_changes = Selection.ensure_valid(t, self)
 			if not last_selection_changes.is_empty():
 				add_news("Team changes v %s" % opponent(f).name, ". ".join(last_selection_changes) + ".")
+	for t: CricketTeam in [f.home, f.away]:
+		_call_up_cover(t)
 	var sky := weather(f)
 	var fmt := format if sky.overs == format.overs else MatchFormat.shortened(sky.overs)
 	var e := MatchEngine.new(f.home, f.away, fmt, f.home.home_pitch, -1, sky.dew)
