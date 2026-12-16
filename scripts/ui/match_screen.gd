@@ -197,6 +197,8 @@ func _innings_break(e: Dictionary) -> bool:
 
 
 func _after_play(animate: bool) -> void:
+	if animate and not _last_event.is_empty():
+		Sound.play("end" if engine.finished else Sound.for_ball(_last_event))
 	if engine.finished:
 		auto_play = false
 		if not fixture.is_empty() and fixture.result.is_empty():

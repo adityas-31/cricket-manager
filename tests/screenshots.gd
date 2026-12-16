@@ -19,6 +19,11 @@ func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(_dir)
 	Season.save_path = SAVE
 	GameLog.dir = "user://shots_logs"
+	Settings.path = "user://shots_settings.cfg"
+	Settings.reload()
+	for id in Guide.PAGES:
+		Settings.mark_guide(id)
+	Settings.store("volume", 0.0)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
 	_app = load("res://scenes/app.tscn").instantiate()
 	root.add_child(_app)
@@ -51,6 +56,10 @@ func _plan() -> void:
 	_queue.append(["transfers_target", func():
 		_app._screens["transfers"]._target = s.teams[1].squad[0]
 		_app.show_screen("transfers")])
+	_queue.append(["guide", func():
+		_app.show_screen("tactics")
+		_app.open_guide()])
+	_queue.append(["guide_closed", func(): _app._guide_dialog.hide()])
 	_queue.append(["match_start", _app.show_screen.bind("match")])
 	_queue.append(["match_mid", _play_overs.bind(8)])
 	_queue.append(["match_break", _to_break])

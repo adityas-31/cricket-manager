@@ -14,6 +14,8 @@ var _app: Node
 func _initialize() -> void:
 	Season.save_path = SAVE
 	GameLog.dir = LOG_DIR
+	Settings.path = "user://smoke_settings.cfg"
+	Settings.reload()
 	_clear_logs()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
 	_app = load("res://scenes/app.tscn").instantiate()
@@ -247,6 +249,16 @@ func _process(_delta: float) -> bool:
 	assert(reloaded.training_template == season.training_template and reloaded.training_plan == season.training_plan
 		and reloaded.training_focus.size() == season.training_focus.size(), "training plan saved")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
+	for id in _app._screens:
+		_app.show_screen(id)
+		_app.open_guide()
+		assert(not Guide.has_page(id) or Settings.guide_seen(id), "guide read for %s" % id)
+	_app._set_volume(0.0)
+	Settings.reload()
+	assert(Settings.fetch("volume", 1.0) == 0.0, "volume remembered")
+	for kind in ["hit", "dot", "four", "six", "wicket", "end"]:
+		assert(Sound._node._samples[kind].data.size() > 1000, "%s has a sound" % kind)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.path))
 	_check_log()
 	print("UI SMOKE PASSED (%d review prompts answered)" % _reviews_answered)
 	return true

@@ -17,6 +17,7 @@ var _next := 0
 
 func _ready() -> void:
 	_node = self
+	var began := Time.get_ticks_msec()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	_samples = {
@@ -37,6 +38,7 @@ func _ready() -> void:
 	loop.loop_end = loop.data.size() / 2
 	_murmur.stream = loop
 	add_child(_murmur)
+	print_verbose("Sounds made in %d ms" % (Time.get_ticks_msec() - began))
 	set_volume(Settings.fetch("volume", 0.6))
 
 
@@ -99,7 +101,7 @@ static func _bat(rng: RandomNumberGenerator, length: float, level: float) -> Pac
 static func _stumps(rng: RandomNumberGenerator) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	out.resize(int(0.3 * RATE))
-	for start in [0.0, 0.035, 0.09]:
+	for start: float in [0.0, 0.035, 0.09]:
 		var pitch := rng.randf_range(850.0, 1500.0)
 		for i in range(int(start * RATE), out.size()):
 			var t := float(i) / RATE - start

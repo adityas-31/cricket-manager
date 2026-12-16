@@ -293,6 +293,18 @@ their academies.
   (below 5) aren't trained. Skill sessions carry a small injury risk (up to 0.15% a session,
   more when tired). Each Match prep session (two count) adds 3 to the XI's starting
   confidence. A training report goes to the Inbox after each block. Other clubs just rest.
+- **Morale** (`morale.gd`, Squad screen): each of your players is happy or not, 0-100. Winning
+  and playing well help; losing, poor games and being left out hurt, most of all anyone good
+  enough to expect a place. It sets part of their starting confidence, how well they train and
+  what they ask to stay. Below 20 they ask to leave. Talk to a player every 6 days: praise,
+  criticise, explain, or promise games (play 2 of the next 3, or pay for it). Team talks come
+  before a match, at the break and after it; what works depends on how the match stands and on
+  your players' composure and aggression.
+- **Staff** (`staff.gd`, Staff screen): coaches for batting, bowling, fielding and fitness, a
+  physio, a chief scout and an assistant, each rated 1-20 and paid yearly. They scale training
+  gains, recovery, injuries and scouting, and a good assistant suggests team talks.
+- **Money over the year**: wages are paid for all 52 weeks, and every club gets a share of the
+  league's central income at the end of the season.
 - **Between matches**: form (from match ratings) sets a player's starting confidence;
   season stats and ratings accumulate.
 - **Transfers and contracts** (`transfers.gd`, Transfers and Finances screens): every player
@@ -382,6 +394,8 @@ scripts/engine/              Simulation, no UI code
   transfers.gd               Values, wages, bids, AI offers, renewals, starting finances
   auction.gd                 The auction between seasons: pool, lots, purses, AI bidding
   tendencies.gd              Batters' areas, strengths and weaknesses; bowlers' mixes
+  morale.gd                  Happiness, private talks, promises, team talks
+  staff.gd                   Backroom staff, their effects and the staff market
   scouting.gd                What the club knows about each player; scouts and reports
   development.gd             Ageing, attribute growth and decline, retirement, youth players
   match_format.gd            T20 / ODI rules, phases, batting tempo
@@ -397,6 +411,8 @@ scripts/engine/              Simulation, no UI code
   match_ratings.gd           Player ratings and player of the match
   commentary.gd              Ball-by-ball text
   season.gd                  Calendar, results, table, play-offs, form, news, saving
+scripts/settings.gd          Volume and which guides have been read (user://settings.cfg)
+scripts/sound.gd             Match sounds, synthesised at start-up (no audio files)
 scripts/game_log.gd          Local play log (JSON lines) and error capture
 scripts/ui/                  FM24-style interface
   ui_kit.gd                  Palette, theme, cards, tables, meters, attribute colours
@@ -414,6 +430,8 @@ scripts/ui/                  FM24-style interface
   competition_screen.gd      League table, play-offs, leading players
   transfers_screen.gd        Player search and bids, bids for us, contracts and transfer list
   auction_screen.gd          Retentions, the live auction room, and the results
+  staff_screen.gd            Your staff and who's looking for work
+  guide.gd                   What each screen is for, shown the first time
   scouting_screen.gd         Scout assignments and every player as far as you know them
   finances_screen.gd         Balance, wage budget, transactions, league finances
 tests/

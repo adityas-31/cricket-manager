@@ -118,6 +118,20 @@ static func make_theme(accent: Color) -> Theme:
 	t.set_stylebox("grabber", "VScrollBar", flat(LINE, 3))
 	t.set_stylebox("grabber_highlight", "VScrollBar", flat(LINE.lightened(0.15), 3))
 	t.set_stylebox("grabber_pressed", "VScrollBar", flat(accent, 3))
+
+	var dialog := flat(PANEL, 6, 18, 14)
+	t.set_stylebox("panel", "AcceptDialog", dialog)
+	var border := flat(PANEL_HEADER, 6, 12, 8)
+	border.border_color = accent
+	border.set_border_width_all(2)
+	border.expand_margin_top = 34
+	border.set_expand_margin(SIDE_LEFT, 2)
+	border.set_expand_margin(SIDE_RIGHT, 2)
+	border.set_expand_margin(SIDE_BOTTOM, 2)
+	t.set_stylebox("embedded_border", "Window", border)
+	t.set_stylebox("embedded_unfocused_border", "Window", border)
+	t.set_color("title_color", "Window", TEXT)
+	t.set_font_size("title_font_size", "Window", 16)
 	return t
 
 

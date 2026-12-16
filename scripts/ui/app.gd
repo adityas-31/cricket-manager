@@ -42,6 +42,10 @@ var _subtitle: Label
 var _date: Label
 var _continue: Button
 var _content: MarginContainer
+var _help: Button
+var _guide_dialog: AcceptDialog
+var _guide_text: Label
+var _options: AcceptDialog
 var _note_dialog: ConfirmationDialog
 var _note_text: TextEdit
 
@@ -59,6 +63,9 @@ func _ready() -> void:
 	theme = UIKit.make_theme(club.colour)
 	_build()
 	_build_note_dialog()
+	_build_guide_dialog()
+	_build_options()
+	add_child(Sound.new())
 	var start := "home"
 	var args := OS.get_cmdline_user_args()
 	for id in ["squad", "tactics", "training", "fixtures", "competition", "match", "transfers", "finances"]:
@@ -84,6 +91,10 @@ func show_screen(id: String) -> void:
 	if _current.has_method("on_shown"):
 		_current.call("on_shown")
 	refresh_header()
+	Sound.crowd(id == "match")
+	_help.disabled = not Guide.has_page(id)
+	if _guides_on() and Guide.has_page(id) and not Settings.guide_seen(id):
+		open_guide()
 	GameLog.event("screen", {"screen": id, "date": season.date_text()})
 
 
@@ -221,6 +232,9 @@ func _build_top_bar() -> Control:
 	_continue.add_theme_stylebox_override("normal", _continue_style(club.colour.lightened(0.1)))
 	_continue.add_theme_stylebox_override("hover", _continue_style(club.colour.lightened(0.25)))
 	_continue.pressed.connect(_on_continue)
+	_help = _bar_button("Help", "What this screen is for", open_guide)
+	h.add_child(_help)
+	h.add_child(_bar_button("Options", "Sound and guides", func(): _options.popup_centered()))
 	var note := Button.new()
 	note.text = "Note (F8)"
 	note.tooltip_text = "Write a play-test note into the session log"
@@ -229,6 +243,71 @@ func _build_top_bar() -> Control:
 	h.add_child(note)
 	h.add_child(_continue)
 	return bar
+
+
+func _bar_button(text: String, tip: String, action: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.tooltip_text = tip
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.pressed.connect(action)
+	return b
+
+
+## Guides pop up by themselves in normal play, not in tests, demos or screenshots.
+func _guides_on() -> bool:
+	return DisplayServer.get_name() != "headless" and not "--demo" in OS.get_cmdline_user_args() and not "--no-guides" in OS.get_cmdline_user_args()
+
+
+func _build_guide_dialog() -> void:
+	_guide_dialog = AcceptDialog.new()
+	_guide_dialog.ok_button_text = "Got it"
+	_guide_dialog.min_size = Vector2i(560, 200)
+	_guide_text = UIKit.wrapped("", 15, UIKit.TEXT)
+	_guide_text.custom_minimum_size.x = 520
+	_guide_dialog.add_child(_guide_text)
+	add_child(_guide_dialog)
+
+
+## The current screen's guide (Guide.PAGES).
+func open_guide() -> void:
+	var id: String = _screens.find_key(_current)
+	if not Guide.has_page(id):
+		return
+	_guide_dialog.title = Guide.PAGES[id][0]
+	_guide_text.text = Guide.text(id)
+	_guide_dialog.reset_size()
+	_guide_dialog.popup_centered()
+	Settings.mark_guide(id)
+
+
+func _build_options() -> void:
+	_options = AcceptDialog.new()
+	_options.title = "Options"
+	_options.ok_button_text = "Close"
+	_options.min_size = Vector2i(420, 160)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	var row := HBoxContainer.new()
+	row.add_child(UIKit.label("Sound", 14))
+	var slider := HSlider.new()
+	slider.max_value = 1.0
+	slider.step = 0.05
+	slider.value = Settings.fetch("volume", 0.6)
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slider.value_changed.connect(_set_volume)
+	row.add_child(slider)
+	v.add_child(row)
+	v.add_child(_bar_button("Show every guide again", "Each screen will explain itself the next time you open it", Settings.reset_guides))
+	_options.add_child(v)
+	add_child(_options)
+
+
+func _set_volume(v: float) -> void:
+	Settings.store("volume", v)
+	Sound.set_volume(v)
+	Sound.play("hit")
 
 
 ## Play-test notes: F8 (or the top-bar button) opens a box; the note goes into the session log
